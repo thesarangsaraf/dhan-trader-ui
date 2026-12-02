@@ -1,7 +1,7 @@
 export type TransactionType = 'BUY' | 'SELL';
 export type OrderType = 'MARKET' | 'LIMIT' | 'SL' | 'SL-M';
 export type ProductType = 'INTRADAY' | 'CNC' | 'MARGIN';
-export type OrderStatus = 'COMPLETE' | 'PENDING' | 'REJECTED' | 'CANCELLED' | 'TRANSIT';
+export type OrderStatus = 'COMPLETE' | 'TRADED' | 'PENDING' | 'REJECTED' | 'CANCELLED' | 'TRANSIT';
 
 export interface DhanOrder {
   orderId: string;
@@ -15,7 +15,11 @@ export interface DhanOrder {
   orderType: OrderType;
   productType: ProductType;
   quantity: number;
+  filledQty?: number;
+  remainingQuantity?: number;
   price: number;
+  limitPrice?: number;
+  averageTradedPrice?: number;
   triggerPrice?: number;
   status: OrderStatus;
   createTime: string;
@@ -81,4 +85,12 @@ export interface PositionsResponse {
   positions: DhanPosition[];
   funds: AccountFunds;
   summary: PositionsSummary;
+}
+
+export interface SquareOffAllResponse {
+  success: boolean;
+  source?: string;
+  status: string;
+  message: string;
+  data?: unknown;
 }

@@ -28,8 +28,10 @@ describe('PositionsSummaryComponent', () => {
     positionsError: mockPositionsError,
     summary: mockSummary,
     funds: mockFunds,
+    isSquaringOffAll: signal(false),
     refreshPositions: vi.fn(),
     exitPosition: vi.fn(),
+    squareOffAllPositions: vi.fn(),
   };
 
   const mockDialog = {
@@ -232,5 +234,14 @@ describe('PositionsSummaryComponent', () => {
 
     component.confirmSquareOff(openPos);
     expect(mockDialog.open).toHaveBeenCalled();
+  });
+
+  it('should keep Square Off All button visible and disabled when there are 0 open positions', () => {
+    mockPositions.set([]);
+    fixture.detectChanges();
+
+    const btn = fixture.nativeElement.querySelector('.square-off-all-btn') as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+    expect(btn.disabled).toBe(true);
   });
 });

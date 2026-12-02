@@ -15,6 +15,7 @@ describe('OrderBookComponent', () => {
 
   const mockOrderService = {
     orders: mockOrders,
+    openOrders: signal<DhanOrder[]>([]),
     ordersError: mockOrdersError,
     refreshOrders: vi.fn(),
     cancelOrder: vi.fn().mockReturnValue({ subscribe: vi.fn() }),
@@ -95,5 +96,32 @@ describe('OrderBookComponent', () => {
 
     component.confirmCancel(testOrder);
     expect(mockDialog.open).toHaveBeenCalled();
+  });
+
+  it('should display executed averageTradedPrice instead of limit price for traded orders', () => {
+    mockOrders.set([
+      {
+        orderId: '242261202288513',
+        symbol: 'NIFTY 08 DEC 25600 CALL',
+        securityId: '45021',
+        exchangeSegment: 'NSE_FNO',
+        transactionType: 'BUY',
+        orderType: 'LIMIT',
+        productType: 'INTRADAY',
+        quantity: 975,
+        price: 218.05,
+        limitPrice: 239.65,
+        averageTradedPrice: 218.05,
+        status: 'TRADED',
+        createTime: new Date().toISOString(),
+        updateTime: new Date().toISOString(),
+      },
+    ]);
+    fixture.detectChanges();
+
+    const priceText = fixture.nativeElement.querySelector('.price')?.textContent || '';
+    expect(priceText).toContain('218.05');
+    expect(priceText).toContain('Limit:');
+    expect(priceText).toContain('239.65');
   });
 });

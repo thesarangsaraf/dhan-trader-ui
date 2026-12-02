@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, Observable, of, tap } from 'rxjs';
+import { catchError, finalize, Observable, of, tap } from 'rxjs';
 import {
   AccountFunds,
   DhanOrder,
@@ -9,6 +9,7 @@ import {
   PlaceOrderDto,
   PositionsResponse,
   PositionsSummary,
+  SquareOffAllResponse,
 } from '../models/order.models';
 import { environment } from '../../../environments/environment';
 
@@ -27,6 +28,7 @@ export class OrderService {
   readonly isLoadingOrders = signal<boolean>(false);
   readonly isLoadingPositions = signal<boolean>(false);
   readonly isRefreshingFunds = signal<boolean>(false);
+  readonly isSquaringOffAll = signal<boolean>(false);
 
   readonly ordersError = signal<string | null>(null);
   readonly positionsError = signal<string | null>(null);
@@ -35,7 +37,7 @@ export class OrderService {
     this.orders().filter((o) => o.status === 'PENDING' || o.status === 'TRANSIT')
   );
   readonly completedOrders = computed(() =>
-    this.orders().filter((o) => o.status === 'COMPLETE')
+    this.orders().filter((o) => o.status === 'COMPLETE' || o.status === 'TRADED')
   );
 
   constructor() {
@@ -160,5 +162,20 @@ export class OrderService {
       productType: position.productType as any,
       quantity: exitQty,
     });
+  }
+
+  squareOffAllPositions(): Observable<SquareOffAllResponse> {
+    this.isSquaringOffAll.set(true);
+    return this.http.delete<SquareOffAllResponse>('/api/positions').pipe(
+      tap((res) => {
+        this.refreshAll();
+        this.snackBar.open(
+          res?.message || 'All open positions squared off and pending orders cancelled.',
+          'OK',
+          { duration: 5000 }
+        );
+      }),
+      finalize(() => this.isSquaringOffAll.set(false))
+    );
   }
 }

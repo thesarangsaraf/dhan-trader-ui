@@ -106,4 +106,27 @@ describe('OrderService', () => {
     expect(service.funds()?.availableBalance).toBe(180000);
     expect(service.summary()?.netPnL).toBe(975);
   });
+
+  it('should call DELETE /api/positions on squareOffAllPositions and refresh state', () => {
+    let result: any;
+    service.squareOffAllPositions().subscribe((res) => (result = res));
+    expect(service.isSquaringOffAll()).toBe(true);
+
+    const delReq = httpTesting.expectOne('/api/positions');
+    expect(delReq.request.method).toBe('DELETE');
+    delReq.flush({
+      success: true,
+      status: 'SUCCESS',
+      message: 'All open positions exited successfully',
+    });
+
+    // refreshAll() triggers /api/orders, /api/positions, /api/funds
+    httpTesting.expectOne('/api/orders').flush([]);
+    httpTesting.expectOne('/api/positions').flush({ positions: [], funds: null, summary: null });
+    httpTesting.expectOne('/api/funds').flush(null);
+
+    expect(service.isSquaringOffAll()).toBe(false);
+    expect(result.success).toBe(true);
+    expect(mockSnackBar.open).toHaveBeenCalled();
+  });
 });

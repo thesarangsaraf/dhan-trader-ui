@@ -67,3 +67,53 @@ export interface TradeHistoryQuery {
   page?: number;
   fetchAll?: boolean;
 }
+
+export type LedgerEntryCategory =
+  | 'PAYIN'
+  | 'PAYOUT'
+  | 'CHARGES_FEES'
+  | 'SETTLEMENT_BILL'
+  | 'OTHER';
+
+export interface LedgerEntry {
+  dhanClientId?: string;
+  voucherNumber: string;
+  voucherDate: string;
+  voucherDesc: string;
+  narration: string;
+  exchange: string;
+  debit: number;
+  credit: number;
+  runbal: number;
+  netAmount: number;
+  category: LedgerEntryCategory;
+}
+
+export interface LedgerSummary {
+  totalEntries: number;
+  totalCredits: number;
+  totalDebits: number;
+  netFlow: number;
+  totalPayins: number;
+  totalPayouts: number;
+  totalSettlementNet: number;
+  totalAccountCharges: number;
+  openingBalance: number | null;
+  closingBalance: number | null;
+}
+
+export interface LedgerReportResponse {
+  financialYear: string;
+  fromDate: string;
+  toDate: string;
+  isCurrent: boolean;
+  availableFinancialYears: FinancialYearOption[];
+  summary: LedgerSummary;
+  entries: LedgerEntry[];
+}
+
+export interface LedgerQuery {
+  financialYear?: string;
+  fromDate?: string;
+  toDate?: string;
+}

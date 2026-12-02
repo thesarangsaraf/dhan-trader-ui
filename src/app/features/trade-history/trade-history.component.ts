@@ -10,6 +10,7 @@ import { IstDatePipe } from '../../shared/pipes/ist-date.pipe';
 import { SectionErrorComponent } from '../../shared/components/section-error/section-error.component';
 import { HistoricalTradeItem } from '../../core/models/trade.models';
 import { TradeIndexChartComponent } from './components/trade-index-chart/trade-index-chart.component';
+import { AccountLedgerComponent } from './components/account-ledger/account-ledger.component';
 
 @Component({
   selector: 'app-trade-history',
@@ -24,11 +25,37 @@ import { TradeIndexChartComponent } from './components/trade-index-chart/trade-i
     IstDatePipe,
     SectionErrorComponent,
     TradeIndexChartComponent,
+    AccountLedgerComponent,
   ],
   template: `
     <div class="trade-history-root">
       <!-- MAIN PAGE CONTENT -->
       <main class="page-body">
+        <!-- VIEW SWITCHER: TRADE BOOK vs ACCOUNT LEDGER -->
+        <div class="view-switcher-bar">
+          <button
+            type="button"
+            class="view-tab-btn"
+            [class.active]="activeView() === 'trades'"
+            (click)="activeView.set('trades')"
+          >
+            <span class="material-symbols-rounded">history_edu</span>
+            <span>Trade Book &amp; Per-Trade Charges</span>
+          </button>
+          <button
+            type="button"
+            class="view-tab-btn"
+            [class.active]="activeView() === 'ledger'"
+            (click)="activeView.set('ledger')"
+          >
+            <span class="material-symbols-rounded">account_balance</span>
+            <span>Account Ledger &amp; Cash Flow</span>
+          </button>
+        </div>
+
+        <app-account-ledger *ngIf="activeView() === 'ledger'"></app-account-ledger>
+
+        <ng-container *ngIf="activeView() === 'trades'">
         <!-- PAGE CONTROL HEADER -->
         <section class="control-header-card">
           <div class="title-group">
@@ -407,6 +434,7 @@ import { TradeIndexChartComponent } from './components/trade-index-chart/trade-i
             </span>
           </footer>
         </section>
+        </ng-container>
       </main>
 
       <!-- NIFTY 50 / BANK NIFTY INDEX TRADE CHART MODAL -->
@@ -452,6 +480,34 @@ import { TradeIndexChartComponent } from './components/trade-index-chart/trade-i
       }
 
       /* CONTROL HEADER CARD */
+      .view-switcher-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .view-tab-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--mat-sys-surface-container, #151c2c);
+        color: var(--text-secondary, #94a3b8);
+        font-size: 0.875rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .view-tab-btn.active {
+        border-color: var(--dhan-cyan, #00d2c4);
+        background: rgba(0, 210, 196, 0.14);
+        color: var(--dhan-cyan, #00d2c4);
+      }
+
       .control-header-card {
         background: var(--mat-sys-surface-container, #151c2c);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1252,6 +1308,7 @@ import { TradeIndexChartComponent } from './components/trade-index-chart/trade-i
 export class TradeHistoryComponent {
   readonly tradeService = inject(TradeService);
 
+  readonly activeView = signal<'trades' | 'ledger'>('trades');
   readonly isCustomMode = signal<boolean>(false);
   readonly isChartOpen = signal<boolean>(false);
   readonly selectedChartTrade = signal<HistoricalTradeItem | null>(null);

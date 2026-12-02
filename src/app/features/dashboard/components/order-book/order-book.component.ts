@@ -54,7 +54,7 @@ import { IstDatePipe } from '../../../../shared/pipes/ist-date.pipe';
         </div>
 
         <div *ngFor="let order of orderService.orders(); let isEven = even; let isOdd = odd" class="order-card" [ngClass]="{
-          'complete': order.status === 'COMPLETE',
+          'complete': order.status === 'COMPLETE' || order.status === 'TRADED',
           'pending': order.status === 'PENDING',
           'rejected': order.status === 'REJECTED',
           'row-even': isEven,
@@ -73,7 +73,7 @@ import { IstDatePipe } from '../../../../shared/pipes/ist-date.pipe';
 
             <div class="status-col">
               <span class="status-badge" [ngClass]="{
-                'complete': order.status === 'COMPLETE',
+                'complete': order.status === 'COMPLETE' || order.status === 'TRADED',
                 'pending': order.status === 'PENDING',
                 'rejected': order.status === 'REJECTED',
                 'cancelled': order.status === 'CANCELLED'
@@ -94,8 +94,20 @@ import { IstDatePipe } from '../../../../shared/pipes/ist-date.pipe';
 
           <div class="order-bottom mono-val">
             <span class="qty">{{ order.quantity }} Qty</span>
-            <span class="price">&#64; {{ order.price > 0 ? (order.price | currencyInr : false) : 'MKT' }}</span>
+            <span class="price">
+              &#64; {{ getDisplayPrice(order) > 0 ? (getDisplayPrice(order) | currencyInr : false) : 'MKT' }}
+              <span
+                class="limit-sub"
+                *ngIf="order.limitPrice && order.averageTradedPrice && order.limitPrice !== order.averageTradedPrice"
+                [matTooltip]="'Submitted Limit Price: ' + (order.limitPrice | currencyInr : false)"
+              >
+                (Limit: {{ order.limitPrice | currencyInr : false }})
+              </span>
+            </span>
             <span class="time">{{ order.createTime | istDate : 'timeOnly' }}</span>
+          </div>
+          <div class="rejection-reason" *ngIf="order.status === 'REJECTED' && order.rejectionReason">
+            {{ order.rejectionReason }}
           </div>
         </div>
       </div>
@@ -212,6 +224,17 @@ import { IstDatePipe } from '../../../../shared/pipes/ist-date.pipe';
         color: var(--dhan-cyan);
         font-weight: 600;
       }
+      .limit-sub {
+        color: var(--text-muted);
+        font-weight: 400;
+        font-size: 0.6875rem;
+        margin-left: 4px;
+      }
+      .rejection-reason {
+        margin-top: 4px;
+        font-size: 0.6875rem;
+        color: var(--color-loss);
+      }
 
       /* Mobile Optimizations for Order Book */
       @media (max-width: 768px) {
@@ -241,6 +264,13 @@ export class OrderBookComponent {
   readonly userAuthService = inject(UserAuthService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  getDisplayPrice(order: DhanOrder): number {
+    if (order.averageTradedPrice && order.averageTradedPrice > 0) {
+      return order.averageTradedPrice;
+    }
+    return order.price || 0;
+  }
 
   confirmCancel(order: DhanOrder): void {
     if (!this.userAuthService.isAdmin()) {

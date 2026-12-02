@@ -4,10 +4,14 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { OrderService } from '../../core/api/order.service';
 import { AuthService } from '../../core/api/auth.service';
+import { UserAuthService } from '../../core/api/user-auth.service';
 import { PositionsSummaryComponent } from '../dashboard/components/positions-summary/positions-summary.component';
 import { OrderBookComponent } from '../dashboard/components/order-book/order-book.component';
+import { ConfirmationDialogComponent } from '../../shared/components/confirmation-dialog/confirmation-dialog.component';
 import { CurrencyInrPipe } from '../../shared/pipes/currency-inr.pipe';
 
 @Component({
@@ -44,6 +48,23 @@ import { CurrencyInrPipe } from '../../shared/pipes/currency-inr.pipe';
               <span class="margin-label">Margin:</span>
               <span class="margin-val">{{ funds.availableBalance | currencyInr : false }}</span>
             </div>
+
+            <!-- Square Off All Button (Always visible; disabled when 0 open positions or non-admin) -->
+            <button
+              mat-flat-button
+              color="warn"
+              class="square-off-header-btn"
+              (click)="confirmSquareOffAll()"
+              [disabled]="!userAuthService.isAdmin() || orderService.isSquaringOffAll() || (orderService.summary()?.openPositionsCount || 0) === 0"
+              [matTooltip]="!userAuthService.isAdmin()
+                ? 'Order placement restricted to Admin users'
+                : ((orderService.summary()?.openPositionsCount || 0) === 0
+                  ? 'No open positions to square off'
+                  : 'Exit all open positions and cancel pending day orders on Dhan')"
+            >
+              <span class="material-symbols-rounded">dangerous</span>
+              <span>{{ orderService.isSquaringOffAll() ? 'Squaring Off...' : 'Square Off All' }}</span>
+            </button>
 
             <!-- Manual Refresh Button -->
             <button
@@ -213,6 +234,16 @@ import { CurrencyInrPipe } from '../../shared/pipes/currency-inr.pipe';
         color: var(--dhan-cyan);
       }
 
+      .square-off-header-btn {
+        min-height: 38px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 8px;
+        font-size: 0.8125rem;
+        font-weight: 700;
+      }
+
       .spinning {
         animation: spin 0.8s linear infinite;
       }
@@ -281,10 +312,48 @@ import { CurrencyInrPipe } from '../../shared/pipes/currency-inr.pipe';
 export class PositionsPageComponent {
   readonly orderService = inject(OrderService);
   readonly authService = inject(AuthService);
+  readonly userAuthService = inject(UserAuthService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   refreshAll(): void {
     this.orderService.refreshPositions();
     this.orderService.refreshOrders();
     this.orderService.refreshFunds();
+  }
+
+  confirmSquareOffAll(): void {
+    if (!this.userAuthService.isAdmin()) {
+      this.snackBar.open(
+        'Order placement is restricted to users with the Admin role.',
+        'Dismiss',
+        { duration: 4000 }
+      );
+      return;
+    }
+
+    const openCount = this.orderService.summary()?.openPositionsCount || 0;
+    const dialogRef = this.dialog.open(ConfirmationDialogComponent, {
+      data: {
+        title: 'Square Off All Open Positions',
+        message: `This will immediately exit all ${openCount} open position${openCount === 1 ? '' : 's'} at market price AND cancel all pending day orders on your Dhan account. Proceed?`,
+        confirmText: 'Square Off All',
+        isDestructive: true,
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((confirmed) => {
+      if (confirmed) {
+        this.orderService.squareOffAllPositions().subscribe({
+          error: (err) => {
+            this.snackBar.open(
+              err?.error?.message || 'Failed to square off all positions on Dhan.',
+              'Dismiss',
+              { duration: 5000 }
+            );
+          },
+        });
+      }
+    });
   }
 }
