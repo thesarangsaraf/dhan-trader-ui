@@ -1,9 +1,21 @@
 export type LiquiditySweepSide = 'BUY' | 'SELL';
 
-export type LiquiditySweepStatus = 'MONITORING' | 'NOTIFIED' | 'EXPIRED_3PM' | 'CANCELLED';
+export type HistoricalSweepIndex = 'NIFTY50' | 'BANKNIFTY';
+
+export type SweepReferenceMode = 'PDH_PDL' | 'CUSTOM_LEVEL';
+
+export type SweepDirectionFilter = 'BUY' | 'SELL' | 'BOTH';
+
+export type HistoricalSweepOutcomeStatus =
+  | 'STOP_LOSS_HIT'
+  | 'EOD_EXIT'
+  | 'NO_RETEST'
+  | 'EXPIRED_CUTOFF';
+
+export type HistoricalSweepExitReason = 'STOP_LOSS' | 'EOD_CLOSE';
 
 export interface CandleSnapshot {
-  time: number;
+  epoch: number;
   timeIst: string;
   open: number;
   high: number;
@@ -13,81 +25,99 @@ export interface CandleSnapshot {
   isRed: boolean;
 }
 
-export interface LiquiditySweepWatch {
+export interface AvailableHistoricalDataset {
+  index: HistoricalSweepIndex;
+  symbol: string;
+  storedInFirestore: boolean;
+  totalCandles: number;
+  firstMonth: string | null;
+  lastMonth: string | null;
+  months: string[];
+  updatedAt: string | null;
+}
+
+export interface AvailableDatasetsResponse {
+  success: boolean;
+  datasets: AvailableHistoricalDataset[];
+}
+
+export interface RunHistoricalSweepTestRequest {
+  index: HistoricalSweepIndex;
+  mode: SweepReferenceMode;
+  side: SweepDirectionFilter;
+  fromDate?: string;
+  toDate?: string;
+  fromMonth?: string;
+  toMonth?: string;
+  customLevel?: number;
+  cutoffTimeIst?: string;
+  maxRetestDays?: number;
+  stopLossPts?: number;
+  maxSweepDistancePts?: number;
+}
+
+export interface HistoricalSweepSetup {
   id: string;
   dateIst: string;
-  instrument: string;
-  displayName: string;
-  yahooSymbol: string;
-  securityId: string;
+  index: HistoricalSweepIndex;
+  symbol: string;
   side: LiquiditySweepSide;
-  sideSource: 'URL' | 'PAYLOAD' | 'AUTO_YAHOO_DAY_EXTREME';
-  sweptLevel: number | null;
-  spotPriceAtTrigger: number | null;
-  dayHighAtTrigger: number | null;
-  dayLowAtTrigger: number | null;
-  status: LiquiditySweepStatus;
-  triggeredAt: string;
-  triggeredAtIst: string;
-  triggeredAtEpoch: number;
-  triggerCandleStartEpoch: number;
-  lastCheckedAt?: string | null;
-  lastEvaluatedCandle?: CandleSnapshot | null;
-  reversalCandle?: CandleSnapshot | null;
-  notifiedAt?: string | null;
-  expiredAt?: string | null;
-  cancelledAt?: string | null;
-  checksCount: number;
-  schedulerJobName: string;
-  source: 'DHAN_WEBHOOK' | 'SIMULATION';
+  referenceMode: SweepReferenceMode;
+  referenceDateIst: string | null;
+  referenceLevel: number;
+  sweepCandle: CandleSnapshot;
+  orderBlockCandle: CandleSnapshot | null;
+  impulseCandle: CandleSnapshot | null;
+  entryCandle: CandleSnapshot | null;
+  exitCandle: CandleSnapshot | null;
+  status: HistoricalSweepOutcomeStatus;
+  exitReason: HistoricalSweepExitReason | null;
+  entryPrice: number | null;
+  stopLossPrice: number | null;
+  exitPrice: number | null;
+  entryDateIst: string | null;
+  eodClosePrice: number | null;
+  pnlPts: number | null;
+  maxFavorableMovePts: number | null;
+  maxAdverseMovePts: number | null;
+  isWin: boolean | null;
 }
 
-export interface SchedulerJobStatus {
-  jobId: string;
-  jobName: string;
-  exists: boolean;
-  state: 'ENABLED' | 'PAUSED' | 'DISABLED' | 'NOT_FOUND' | 'UNAVAILABLE';
-  schedule: string;
-  timeZone: string;
-  targetUrl: string;
-  lastError?: string | null;
-  checkedAt: string;
+export interface HistoricalSweepBacktestSummary {
+  totalDaysEvaluated: number;
+  totalCandlesAnalyzed: number;
+  totalSweepsTriggered: number;
+  impulsesConfirmed: number;
+  entriesFilled: number;
+  stopLossHits: number;
+  eodExits: number;
+  noRetestCount: number;
+  expiredAtCutoff: number;
+  buySetups: number;
+  sellSetups: number;
+  winCount: number;
+  winRatePct: number;
+  totalPnlPts: number;
+  avgMaxFavorablePts: number;
+  avgMaxAdversePts: number;
 }
 
-export interface TradedSweepInstrument {
-  symbolName: string;
-  displayName: string;
-  securityId: string;
-  yahooSymbol: string | null;
-}
-
-export interface WebhookEndpointsInfo {
-  generic: string;
-  perInstrument: Array<{
-    instrument: string;
-    displayName: string;
-    buyUrl: string;
-    sellUrl: string;
-  }>;
-}
-
-export interface LiquiditySweepDashboardResponse {
+export interface HistoricalSweepBacktestResponse {
   success: boolean;
-  active: LiquiditySweepWatch[];
-  history: LiquiditySweepWatch[];
-  scheduler: SchedulerJobStatus;
-  tradedInstruments: TradedSweepInstrument[];
-  webhookEndpoints: WebhookEndpointsInfo;
-}
-
-export interface CronCheckResult {
-  success: boolean;
-  checkedAt: string;
-  checkedAtIst: string;
-  cutoffTriggered: boolean;
-  evaluatedCount: number;
-  notifiedIds: string[];
-  expiredIds: string[];
-  remainingActiveCount: number;
-  schedulerDeleted: boolean;
+  index: HistoricalSweepIndex;
+  symbol: string;
+  mode: SweepReferenceMode;
+  sideFilter: SweepDirectionFilter;
+  cutoffTimeIst: string;
+  maxRetestDays: number;
+  stopLossPts: number;
+  maxSweepDistancePts: number;
+  fromMonth: string | null;
+  toMonth: string | null;
+  fromDate: string | null;
+  toDate: string | null;
+  customLevel: number | null;
+  monthsRead: string[];
+  summary: HistoricalSweepBacktestSummary;
+  setups: HistoricalSweepSetup[];
 }
