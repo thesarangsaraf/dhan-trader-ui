@@ -7,8 +7,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { OrderService } from '../../../../core/api/order.service';
 import { UserAuthService } from '../../../../core/api/user-auth.service';
-import { DhanPosition } from '../../../../core/models/order.models';
+import { ActivePositionStopLoss, DhanPosition } from '../../../../core/models/order.models';
 import { ConfirmationDialogComponent } from '../../../../shared/components/confirmation-dialog/confirmation-dialog.component';
+import { StopLossDialogComponent } from '../../../positions/components/stop-loss-dialog/stop-loss-dialog.component';
 import { PriceBadgeComponent } from '../../../../shared/components/price-badge/price-badge.component';
 import { SectionErrorComponent } from '../../../../shared/components/section-error/section-error.component';
 import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
@@ -78,31 +79,6 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
           </div>
         </div>
 
-        <!-- Emergency Square Off All Bar (Always visible; disabled when 0 open positions or non-admin) -->
-        <div class="square-off-all-bar" [class.idle]="openPositionsCount() === 0">
-          <span class="open-count-text">
-            {{
-              openPositionsCount() > 0
-                ? openPositionsCount() + ' open ' + (openPositionsCount() === 1 ? 'position' : 'positions') + ' active'
-                : 'No open positions active'
-            }}
-          </span>
-          <button
-            type="button"
-            class="square-off-all-btn"
-            [disabled]="!userAuthService.isAdmin() || orderService.isSquaringOffAll() || openPositionsCount() === 0"
-            (click)="confirmSquareOffAll()"
-            [matTooltip]="!userAuthService.isAdmin()
-              ? 'Order placement restricted to Admin users'
-              : (openPositionsCount() === 0
-                ? 'No open positions to square off'
-                : 'Exit all open positions & cancel pending day orders on Dhan')"
-          >
-            <span class="material-symbols-rounded btn-icon">dangerous</span>
-            <span>{{ orderService.isSquaringOffAll() ? 'Squaring Off...' : 'Square Off All' }}</span>
-          </button>
-        </div>
-
         <!-- Real Positions List -->
         <div class="positions-list">
           <div *ngIf="orderService.positions().length === 0" class="empty-state">
@@ -117,6 +93,20 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
                 <span class="qty-pill mono-val" [ngClass]="pos.netQty > 0 ? 'long' : (pos.netQty < 0 ? 'short' : '')">
                   {{ pos.netQty > 0 ? '+' : '' }}{{ pos.netQty }} Qty
                 </span>
+                <ng-container *ngIf="pos.netQty !== 0 && isFnoPosition(pos)">
+                  <span
+                    *ngIf="getPrimaryStopLoss(pos) as slOrder; else noSlBadge"
+                    class="sl-pill active mono-val"
+                    [matTooltip]="'Active ' + slOrder.orderType + ' Stop Loss Order #' + slOrder.orderId + ' (' + slOrder.quantity + ' Qty)'"
+                  >
+                    SL &#64; {{ slOrder.triggerPrice | currencyInr : false }}
+                  </span>
+                  <ng-template #noSlBadge>
+                    <span class="sl-pill unprotected mono-val" matTooltip="No open Stop Loss order protecting this F&O position">
+                      No SL
+                    </span>
+                  </ng-template>
+                </ng-container>
               </div>
               <div class="prices-sub mono-val">
                 <span *ngIf="getEntryPrice(pos) as entry">Entry: {{ entry | currencyInr : false }}</span>
@@ -128,15 +118,31 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
             <div class="pos-pnl">
               <app-price-badge [value]="pos.unrealizedPnL + pos.realizedPnL" size="normal"></app-price-badge>
 
+              <!-- Set / Modify F&O Stop Loss Action -->
+              <button
+                *ngIf="pos.netQty !== 0 && isFnoPosition(pos)"
+                class="sl-btn"
+                [class.has-sl]="Boolean(getPrimaryStopLoss(pos))"
+                [disabled]="!userAuthService.isAdmin()"
+                (click)="openStopLossDialog(pos)"
+                [matTooltip]="!userAuthService.isAdmin()
+                  ? 'Order placement restricted to Admin users'
+                  : (getPrimaryStopLoss(pos)
+                    ? 'Modify or cancel active Stop Loss order'
+                    : 'Place Stop Loss order for this F&O position')"
+              >
+                {{ getPrimaryStopLoss(pos) ? 'Edit SL' : '+ SL' }}
+              </button>
+
               <!-- 1-Click Square-off Action -->
               <button
                 *ngIf="pos.netQty !== 0"
                 class="exit-btn"
                 [disabled]="!userAuthService.isAdmin()"
                 (click)="confirmSquareOff(pos)"
-                [matTooltip]="userAuthService.isAdmin() ? 'Square-off position immediately at Market' : 'Order placement restricted to Admin users'"
+                [matTooltip]="userAuthService.isAdmin() ? 'Square-off position at Market & cancel open SL orders' : 'Order placement restricted to Admin users'"
               >
-                Exit
+                Square Off
               </button>
             </div>
           </div>
@@ -238,6 +244,45 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
         align-items: center;
         gap: 10px;
       }
+      .sl-pill {
+        font-size: 0.625rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .sl-pill.active {
+        background: rgba(0, 210, 196, 0.14);
+        color: var(--dhan-cyan);
+        border: 1px solid rgba(0, 210, 196, 0.3);
+      }
+      .sl-pill.unprotected {
+        background: rgba(245, 158, 11, 0.12);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.25);
+      }
+      .sl-btn {
+        background: rgba(0, 210, 196, 0.12);
+        color: var(--dhan-cyan);
+        border: 1px solid rgba(0, 210, 196, 0.32);
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      .sl-btn:hover:not([disabled]) {
+        background: var(--dhan-cyan);
+        color: #0b1116;
+      }
+      .sl-btn[disabled] {
+        opacity: 0.4;
+        cursor: not-allowed;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-muted);
+        border-color: var(--border-subtle);
+      }
       .exit-btn {
         background: rgba(244, 63, 94, 0.15);
         color: var(--color-loss);
@@ -260,49 +305,6 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
         color: var(--text-muted);
         border-color: var(--border-subtle);
       }
-      .square-off-all-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 8px 12px;
-        border-radius: 8px;
-        background: rgba(244, 63, 94, 0.08);
-        border: 1px solid rgba(244, 63, 94, 0.25);
-      }
-      .square-off-all-bar.idle {
-        background: var(--bg-surface);
-        border-color: var(--border-subtle);
-      }
-      .open-count-text {
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: var(--text-secondary);
-      }
-      .square-off-all-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        background: var(--color-loss);
-        color: #FFFFFF;
-        border: none;
-        padding: 5px 12px;
-        border-radius: 6px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: opacity 0.15s ease;
-      }
-      .square-off-all-btn:hover:not([disabled]) {
-        opacity: 0.9;
-      }
-      .square-off-all-btn[disabled] {
-        opacity: 0.45;
-        cursor: not-allowed;
-      }
-      .square-off-all-btn .btn-icon {
-        font-size: 16px;
-      }
 
       /* Mobile Optimizations for Positions */
       @media (max-width: 768px) {
@@ -320,7 +322,46 @@ import { CurrencyInrPipe } from '../../../../shared/pipes/currency-inr.pipe';
           padding: 10px 12px;
         }
 
-        .exit-btn {
+        .sl-pill {
+        font-size: 0.625rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .sl-pill.active {
+        background: rgba(0, 210, 196, 0.14);
+        color: var(--dhan-cyan);
+        border: 1px solid rgba(0, 210, 196, 0.3);
+      }
+      .sl-pill.unprotected {
+        background: rgba(245, 158, 11, 0.12);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.25);
+      }
+      .sl-btn {
+        background: rgba(0, 210, 196, 0.12);
+        color: var(--dhan-cyan);
+        border: 1px solid rgba(0, 210, 196, 0.32);
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      .sl-btn:hover:not([disabled]) {
+        background: var(--dhan-cyan);
+        color: #0b1116;
+      }
+      .sl-btn[disabled] {
+        opacity: 0.4;
+        cursor: not-allowed;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-muted);
+        border-color: var(--border-subtle);
+      }
+      .exit-btn {
           padding: 6px 12px;
           min-height: 36px;
         }
@@ -384,6 +425,43 @@ export class PositionsSummaryComponent {
     return null;
   }
 
+  readonly Boolean = Boolean;
+
+  isFnoPosition(pos: DhanPosition): boolean {
+    return this.orderService.isFnoPosition(pos);
+  }
+
+  getActiveStopLossOrders(pos: DhanPosition): ActivePositionStopLoss[] {
+    return this.orderService.getActiveStopLossOrders(pos);
+  }
+
+  getPrimaryStopLoss(pos: DhanPosition): ActivePositionStopLoss | null {
+    const list = this.getActiveStopLossOrders(pos);
+    return list.length > 0 ? list[0] : null;
+  }
+
+  openStopLossDialog(pos: DhanPosition): void {
+    if (!this.userAuthService.isAdmin()) {
+      this.snackBar.open(
+        'Order placement is restricted to users with the Admin role.',
+        'Dismiss',
+        { duration: 4000 }
+      );
+      return;
+    }
+
+    const existingOrder = this.getPrimaryStopLoss(pos) || undefined;
+    this.dialog.open(StopLossDialogComponent, {
+      width: '480px',
+      maxWidth: '95vw',
+      data: {
+        position: pos,
+        entryPrice: this.getEntryPrice(pos),
+        existingOrder,
+      },
+    });
+  }
+
   confirmSquareOff(pos: DhanPosition): void {
     if (!this.userAuthService.isAdmin()) {
       this.snackBar.open(
@@ -394,10 +472,16 @@ export class PositionsSummaryComponent {
       return;
     }
 
+    const activeSls = this.getActiveStopLossOrders(pos);
+    const slNote =
+      activeSls.length > 0
+        ? ` This will also automatically cancel ${activeSls.length} open Stop Loss order${activeSls.length === 1 ? '' : 's'}.`
+        : '';
+
     const dialogRef = this.dialog.open(ConfirmationDialogComponent, {
       data: {
         title: 'Exit & Square Off Position',
-        message: `Square off ${Math.abs(pos.netQty)} Qty of ${pos.customSymbol || pos.symbol} at current market price?`,
+        message: `Square off ${Math.abs(pos.netQty)} Qty of ${pos.customSymbol || pos.symbol} at current market price?${slNote}`,
         confirmText: 'Square Off',
         isDestructive: true,
       },
@@ -405,41 +489,10 @@ export class PositionsSummaryComponent {
 
     dialogRef.afterClosed().subscribe((confirmed) => {
       if (confirmed) {
-        this.orderService.exitPosition(pos)?.subscribe();
-      }
-    });
-  }
-
-  openPositionsCount(): number {
-    return this.orderService.positions().filter((p) => p.netQty !== 0).length;
-  }
-
-  confirmSquareOffAll(): void {
-    if (!this.userAuthService.isAdmin()) {
-      this.snackBar.open(
-        'Order placement is restricted to users with the Admin role.',
-        'Dismiss',
-        { duration: 4000 }
-      );
-      return;
-    }
-
-    const count = this.openPositionsCount();
-    const dialogRef = this.dialog.open(ConfirmationDialogComponent, {
-      data: {
-        title: 'Square Off All Open Positions',
-        message: `This will immediately exit all ${count} open position${count === 1 ? '' : 's'} at market price AND cancel all pending day orders on your Dhan account. Proceed?`,
-        confirmText: 'Square Off All',
-        isDestructive: true,
-      },
-    });
-
-    dialogRef.afterClosed().subscribe((confirmed) => {
-      if (confirmed) {
-        this.orderService.squareOffAllPositions().subscribe({
+        this.orderService.exitPosition(pos)?.subscribe({
           error: (err) => {
             this.snackBar.open(
-              err?.error?.message || 'Failed to square off all positions on Dhan.',
+              err?.error?.message || 'Failed to exit position on Dhan.',
               'Dismiss',
               { duration: 5000 }
             );
@@ -447,5 +500,9 @@ export class PositionsSummaryComponent {
         });
       }
     });
+  }
+
+  openPositionsCount(): number {
+    return this.orderService.positions().filter((p) => p.netQty !== 0).length;
   }
 }

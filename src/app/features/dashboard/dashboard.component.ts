@@ -1,11 +1,15 @@
 import { Component, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { AlertService } from '../../core/api/alert.service';
+import { OrderService } from '../../core/api/order.service';
 import { Instrument } from '../../core/models/instrument.models';
 import { AlertComposerComponent } from './components/alert-composer/alert-composer.component';
 import { AlertListComponent } from './components/alert-list/alert-list.component';
+import { PositionsSummaryComponent } from './components/positions-summary/positions-summary.component';
 import { ScripSearcherModalComponent } from '../../shared/components/scrip-searcher-modal/scrip-searcher-modal.component';
 
 @Component({
@@ -13,8 +17,11 @@ import { ScripSearcherModalComponent } from '../../shared/components/scrip-searc
   standalone: true,
   imports: [
     CommonModule,
+    MatButtonModule,
+    MatTooltipModule,
     AlertComposerComponent,
     AlertListComponent,
+    PositionsSummaryComponent,
   ],
   template: `
     <div class="dashboard-root">
@@ -51,8 +58,42 @@ import { ScripSearcherModalComponent } from '../../shared/components/scrip-searc
           <app-alert-composer #composer></app-alert-composer>
         </aside>
 
-        <!-- ZONE 2: LIVE ALERT MONITOR -->
+        <!-- ZONE 2: LIVE POSITIONS & LIVE ALERT MONITOR -->
         <section class="panel center-panel flex-grow" [class.mobile-active]="activeMobileZone() === 'alerts'">
+          <div class="positions-monitor-card m3-card">
+            <div class="positions-card-header">
+              <div class="header-left">
+                <span class="material-symbols-rounded pos-icon">account_balance_wallet</span>
+                <div>
+                  <h3 class="card-title">Positions</h3>
+                  <span class="sub-status" *ngIf="!orderService.positionsError()">
+                    {{ orderService.summary()?.openPositionsCount || 0 }} Open &bull;
+                    {{ orderService.summary()?.closedPositionsCount || 0 }} Closed
+                  </span>
+                  <span class="sub-status error-text" *ngIf="orderService.positionsError()">
+                    Failed to Load Positions
+                  </span>
+                </div>
+              </div>
+              <div class="header-actions">
+                <button
+                  mat-icon-button
+                  (click)="refreshPositionsAndOrders()"
+                  [disabled]="orderService.isLoadingPositions() || orderService.isLoadingOrders()"
+                  matTooltip="Refresh Positions & Orders"
+                >
+                  <span
+                    class="material-symbols-rounded"
+                    [class.spinning]="orderService.isLoadingPositions() || orderService.isLoadingOrders()"
+                  >
+                    refresh
+                  </span>
+                </button>
+              </div>
+            </div>
+            <app-positions-summary></app-positions-summary>
+          </div>
+
           <app-alert-list class="flex-grow"></app-alert-list>
         </section>
       </main>
@@ -113,6 +154,61 @@ import { ScripSearcherModalComponent } from '../../shared/components/scrip-searc
 
       .flex-grow {
         flex: 1;
+      }
+
+      .positions-monitor-card {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px 16px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+      }
+
+      .positions-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .positions-card-header .header-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .pos-icon {
+        font-size: 22px;
+        color: var(--dhan-cyan);
+      }
+
+      .positions-card-header .card-title {
+        margin: 0;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .positions-card-header .sub-status {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+      }
+
+      .positions-card-header .error-text {
+        color: var(--color-loss);
+      }
+
+      .spinning {
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        100% {
+          transform: rotate(360deg);
+        }
       }
 
       @media (min-width: 1024px) and (max-width: 1280px) {
@@ -225,10 +321,17 @@ import { ScripSearcherModalComponent } from '../../shared/components/scrip-searc
 export class DashboardComponent implements OnInit {
   @ViewChild('composer') composer!: AlertComposerComponent;
   readonly alertService = inject(AlertService);
+  readonly orderService = inject(OrderService);
   private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
 
   readonly activeMobileZone = signal<'alerts' | 'composer'>('alerts');
+
+  refreshPositionsAndOrders(): void {
+    this.orderService.refreshPositions();
+    this.orderService.refreshOrders();
+    this.orderService.refreshFunds();
+  }
 
   ngOnInit(): void {
     this.route.queryParams.subscribe((params) => {

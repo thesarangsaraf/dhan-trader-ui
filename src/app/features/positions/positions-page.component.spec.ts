@@ -13,20 +13,20 @@ describe('PositionsPageComponent', () => {
   let fixture: ComponentFixture<PositionsPageComponent>;
 
   const mockOrderService = {
-    positions: signal([]),
-    orders: signal([]),
-    openOrders: signal([]),
+    positions: signal<any[]>([]),
+    orders: signal<any[]>([]),
+    openOrders: signal<any[]>([{ orderId: 'ORD-1' }]),
+    completedOrders: signal<any[]>([]),
     funds: signal({ availableBalance: 125000 }),
     summary: signal({ openPositionsCount: 2 }),
     isLoadingPositions: signal(false),
     isLoadingOrders: signal(false),
-    isSquaringOffAll: signal(false),
+    isRefreshingFunds: signal(false),
     positionsError: signal(null),
     ordersError: signal(null),
     refreshPositions: vi.fn(),
     refreshOrders: vi.fn(),
     refreshFunds: vi.fn(),
-    squareOffAllPositions: vi.fn(),
   };
 
   const mockAuthService = {
@@ -55,35 +55,21 @@ describe('PositionsPageComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render page title, subtitle, and tabs for Positions and Order Book', () => {
+  it('should render Order Book title, subtitle, and app-order-book without redundant Positions tab', () => {
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('.page-title')?.textContent).toContain('Positions & Order Book');
-    expect(compiled.querySelector('app-positions-summary')).toBeTruthy();
-
-    const tabsText = compiled.querySelector('.portfolio-tab-group')?.textContent || '';
-    expect(tabsText).toContain('Positions');
-    expect(tabsText).toContain('Order Book');
-    expect(compiled.querySelector('.square-off-header-btn')).toBeTruthy();
+    expect(compiled.querySelector('.page-title')?.textContent).toContain('Order Book');
+    expect(compiled.querySelector('app-order-book')).toBeTruthy();
+    expect(compiled.querySelector('app-positions-summary')).toBeNull();
   });
 
-  it('should trigger refreshAll when refresh button is clicked', () => {
+  it('should trigger refreshOrders and refreshFunds when refresh button is clicked', () => {
     fixture.detectChanges();
     const btn = fixture.nativeElement.querySelector('.refresh-btn') as HTMLButtonElement;
     btn.click();
 
-    expect(mockOrderService.refreshPositions).toHaveBeenCalled();
     expect(mockOrderService.refreshOrders).toHaveBeenCalled();
     expect(mockOrderService.refreshFunds).toHaveBeenCalled();
-  });
-
-  it('should keep Square Off All button visible but disabled when there are 0 open positions', () => {
-    mockOrderService.summary.set({ openPositionsCount: 0 });
-    fixture.detectChanges();
-
-    const btn = fixture.nativeElement.querySelector('.square-off-header-btn') as HTMLButtonElement;
-    expect(btn).toBeTruthy();
-    expect(btn.disabled).toBe(true);
   });
 });

@@ -19,13 +19,18 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
-    path: 'positions',
+    path: 'order-book',
     component: PositionsPageComponent,
     canActivate: [authGuard],
   },
   {
+    path: 'positions',
+    redirectTo: 'order-book',
+    pathMatch: 'full',
+  },
+  {
     path: 'portfolio',
-    redirectTo: 'positions',
+    redirectTo: 'order-book',
     pathMatch: 'full',
   },
   {

@@ -107,26 +107,103 @@ describe('OrderService', () => {
     expect(service.summary()?.netPnL).toBe(975);
   });
 
-  it('should call DELETE /api/positions on squareOffAllPositions and refresh state', () => {
+  it('should call POST /api/positions/stop-loss and refresh orders & positions', () => {
     let result: any;
-    service.squareOffAllPositions().subscribe((res) => (result = res));
-    expect(service.isSquaringOffAll()).toBe(true);
+    service
+      .placePositionStopLoss({
+        securityId: '45021',
+        exchangeSegment: 'NSE_FNO',
+        productType: 'INTRADAY',
+        orderType: 'SL',
+        triggerPrice: 110,
+        price: 108,
+      })
+      .subscribe((res) => (result = res));
 
-    const delReq = httpTesting.expectOne('/api/positions');
-    expect(delReq.request.method).toBe('DELETE');
-    delReq.flush({
+    const req = httpTesting.expectOne('/api/positions/stop-loss');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.triggerPrice).toBe(110);
+    req.flush({
       success: true,
-      status: 'SUCCESS',
-      message: 'All open positions exited successfully',
+      order: {
+        orderId: 'SL-101',
+        symbol: 'NIFTY 24500 CE',
+        transactionType: 'SELL',
+        quantity: 50,
+        triggerPrice: 110,
+      },
     });
 
-    // refreshAll() triggers /api/orders, /api/positions, /api/funds
+    httpTesting.expectOne('/api/orders').flush([]);
+    httpTesting.expectOne('/api/positions').flush({ positions: [], funds: null, summary: null });
+
+    expect(result.success).toBe(true);
+    expect(result.order.orderId).toBe('SL-101');
+  });
+
+  it('should call PUT /api/orders/:id on modifyOrder and refresh orders & positions', () => {
+    let result: any;
+    service
+      .modifyOrder('SL-101', { triggerPrice: 120, price: 118 })
+      .subscribe((res) => (result = res));
+
+    const req = httpTesting.expectOne('/api/orders/SL-101');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body.triggerPrice).toBe(120);
+    req.flush({
+      success: true,
+      orderId: 'SL-101',
+      order: { orderId: 'SL-101', triggerPrice: 120, price: 118 },
+      message: 'Order SL-101 modified successfully on Dhan',
+    });
+
+    httpTesting.expectOne('/api/orders').flush([]);
+    httpTesting.expectOne('/api/positions').flush({ positions: [], funds: null, summary: null });
+
+    expect(result.success).toBe(true);
+    expect(result.order.triggerPrice).toBe(120);
+  });
+
+  it('should call POST /api/positions/exit on exitPosition with cancelOpenStopLoss=true', () => {
+    let result: any;
+    service
+      .exitPosition({
+        positionId: 'POS-1',
+        symbol: 'NIFTY 24500 CE',
+        securityId: '45021',
+        exchangeSegment: 'NSE_FNO',
+        productType: 'INTRADAY',
+        netQty: 50,
+        buyQty: 50,
+        sellQty: 0,
+        buyAvg: 130,
+        sellAvg: 0,
+        ltp: 135,
+        realizedPnL: 0,
+        unrealizedPnL: 250,
+      })
+      ?.subscribe((res) => (result = res));
+
+    const req = httpTesting.expectOne('/api/positions/exit');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.securityId).toBe('45021');
+    expect(req.request.body.cancelOpenStopLoss).toBe(true);
+    req.flush({
+      success: true,
+      order: {
+        orderId: 'EXIT-202',
+        symbol: 'NIFTY 24500 CE',
+        transactionType: 'SELL',
+        quantity: 50,
+      },
+      cancelledStopLossOrderIds: ['SL-101'],
+    });
+
     httpTesting.expectOne('/api/orders').flush([]);
     httpTesting.expectOne('/api/positions').flush({ positions: [], funds: null, summary: null });
     httpTesting.expectOne('/api/funds').flush(null);
 
-    expect(service.isSquaringOffAll()).toBe(false);
     expect(result.success).toBe(true);
-    expect(mockSnackBar.open).toHaveBeenCalled();
+    expect(result.cancelledStopLossOrderIds).toEqual(['SL-101']);
   });
 });

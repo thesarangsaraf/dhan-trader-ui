@@ -86,7 +86,7 @@ describe('HeaderComponent', () => {
     const tabs = compiled.querySelectorAll('.nav-tab');
     expect(tabs.length).toBe(5);
     expect(tabs[0].textContent).toContain('Live Monitor');
-    expect(tabs[1].textContent).toContain('Positions');
+    expect(tabs[1].textContent).toContain('Order Book');
     expect(tabs[2].textContent).toContain('Trade History');
     expect(tabs[3].textContent).toContain('Liquidity Sweep');
     expect(tabs[4].textContent).toContain('Settings');

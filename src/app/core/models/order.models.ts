@@ -41,6 +41,19 @@ export interface PlaceOrderDto {
   triggerPrice?: number;
 }
 
+export interface ActivePositionStopLoss {
+  orderId: string;
+  orderType: OrderType;
+  transactionType: TransactionType;
+  productType: string;
+  quantity: number;
+  remainingQuantity?: number;
+  triggerPrice: number;
+  limitPrice?: number;
+  price: number;
+  status: OrderStatus;
+}
+
 export interface DhanPosition {
   positionId: string;
   symbol: string;
@@ -60,6 +73,42 @@ export interface DhanPosition {
   ltp: number;
   realizedPnL: number;
   unrealizedPnL: number;
+  activeStopLossOrders?: ActivePositionStopLoss[];
+}
+
+export interface PlacePositionStopLossDto {
+  securityId: string;
+  exchangeSegment?: string;
+  productType?: string;
+  orderType?: 'SL' | 'SL-M';
+  triggerPrice: number;
+  price?: number;
+  slippagePercent?: number;
+  slippagePoints?: number;
+  quantity?: number;
+  validity?: 'DAY' | 'IOC';
+}
+
+export interface ModifyOrderDto {
+  orderType?: OrderType;
+  quantity?: number;
+  price?: number;
+  triggerPrice?: number;
+  validity?: 'DAY' | 'IOC';
+}
+
+export interface ExitPositionDto {
+  securityId: string;
+  exchangeSegment?: string;
+  productType?: string;
+  cancelOpenStopLoss?: boolean;
+}
+
+export interface ExitPositionResponse {
+  success: boolean;
+  source?: string;
+  order: DhanOrder;
+  cancelledStopLossOrderIds: string[];
 }
 
 export interface AccountFunds {

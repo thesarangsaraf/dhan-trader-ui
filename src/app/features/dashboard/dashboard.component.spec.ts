@@ -31,6 +31,13 @@ describe('DashboardComponent', () => {
     isLoadingOrders: signal(false),
     ordersError: signal(null),
     positionsError: signal(null),
+    refreshOrders: vi.fn(),
+    exitPosition: vi.fn(),
+    isFnoPosition: (p: any) =>
+      ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
+        String(p?.exchangeSegment || '').toUpperCase()
+      ),
+    getActiveStopLossOrders: (p: any) => p?.activeStopLossOrders || [],
   };
 
   const mockAuthService = {
@@ -40,6 +47,13 @@ describe('DashboardComponent', () => {
     tokenStatus: signal({ clientId: '1106885516', configured: true }),
     isRenewing: signal(false),
     renewToken: vi.fn(),
+    refreshOrders: vi.fn(),
+    exitPosition: vi.fn(),
+    isFnoPosition: (p: any) =>
+      ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
+        String(p?.exchangeSegment || '').toUpperCase()
+      ),
+    getActiveStopLossOrders: (p: any) => p?.activeStopLossOrders || [],
   };
 
   const mockAlertService = {
@@ -50,6 +64,13 @@ describe('DashboardComponent', () => {
     error: signal(null),
     loadAlerts: vi.fn(),
     refreshAlerts: vi.fn(),
+    refreshOrders: vi.fn(),
+    exitPosition: vi.fn(),
+    isFnoPosition: (p: any) =>
+      ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
+        String(p?.exchangeSegment || '').toUpperCase()
+      ),
+    getActiveStopLossOrders: (p: any) => p?.activeStopLossOrders || [],
   };
 
   beforeEach(async () => {
@@ -76,16 +97,20 @@ describe('DashboardComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should render only conditional alert composer and live alert monitor on the front page', () => {
+  it('should render conditional alert composer, positions section on top of live alert monitor, and no order book on the front page', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.dashboard-body')).toBeTruthy();
     expect(compiled.querySelector('.left-panel app-alert-composer')).toBeTruthy();
+    expect(compiled.querySelector('.center-panel app-positions-summary')).toBeTruthy();
     expect(compiled.querySelector('.center-panel app-alert-list')).toBeTruthy();
-    // Positions and Order Book must not be present on the front page
+    const centerChildren = Array.from(
+      compiled.querySelectorAll('.center-panel > *')
+    ).map((el) => el.tagName.toLowerCase());
+    expect(centerChildren[0]).toBe('div'); // .positions-monitor-card
+    expect(centerChildren[1]).toBe('app-alert-list');
     expect(compiled.querySelector('.right-panel')).toBeNull();
-    expect(compiled.querySelector('app-positions-summary')).toBeNull();
     expect(compiled.querySelector('app-order-book')).toBeNull();
   });
 

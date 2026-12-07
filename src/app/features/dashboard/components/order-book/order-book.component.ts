@@ -98,6 +98,12 @@ import { IstDatePipe } from '../../../../shared/pipes/ist-date.pipe';
               &#64; {{ getDisplayPrice(order) > 0 ? (getDisplayPrice(order) | currencyInr : false) : 'MKT' }}
               <span
                 class="limit-sub"
+                *ngIf="(order.orderType === 'SL' || order.orderType === 'SL-M') && order.triggerPrice"
+              >
+                (Trig: {{ order.triggerPrice | currencyInr : false }})
+              </span>
+              <span
+                class="limit-sub"
                 *ngIf="order.limitPrice && order.averageTradedPrice && order.limitPrice !== order.averageTradedPrice"
                 [matTooltip]="'Submitted Limit Price: ' + (order.limitPrice | currencyInr : false)"
               >

@@ -28,10 +28,13 @@ describe('PositionsSummaryComponent', () => {
     positionsError: mockPositionsError,
     summary: mockSummary,
     funds: mockFunds,
-    isSquaringOffAll: signal(false),
     refreshPositions: vi.fn(),
     exitPosition: vi.fn(),
-    squareOffAllPositions: vi.fn(),
+    isFnoPosition: (p: any) =>
+      ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
+        String(p?.exchangeSegment || '').toUpperCase()
+      ),
+    getActiveStopLossOrders: (p: any) => p?.activeStopLossOrders || [],
   };
 
   const mockDialog = {
@@ -236,12 +239,50 @@ describe('PositionsSummaryComponent', () => {
     expect(mockDialog.open).toHaveBeenCalled();
   });
 
-  it('should keep Square Off All button visible and disabled when there are 0 open positions', () => {
-    mockPositions.set([]);
+  it('should not render Square Off All bar and should render per-position Square Off only for open positions', () => {
+    mockPositions.set([
+      {
+        positionId: '1',
+        symbol: 'NIFTY 24500 CE',
+        securityId: '45021',
+        exchangeSegment: 'NSE_FNO',
+        productType: 'INTRADAY',
+        netQty: 50,
+        buyQty: 50,
+        sellQty: 0,
+        buyAvg: 100,
+        sellAvg: 0,
+        ltp: 110,
+        realizedPnL: 0,
+        unrealizedPnL: 500,
+      },
+      {
+        positionId: '2',
+        symbol: 'NIFTY 24600 PE',
+        securityId: '45022',
+        exchangeSegment: 'NSE_FNO',
+        productType: 'INTRADAY',
+        netQty: 0,
+        buyQty: 50,
+        sellQty: 50,
+        buyAvg: 100,
+        sellAvg: 120,
+        ltp: 120,
+        realizedPnL: 1000,
+        unrealizedPnL: 0,
+      },
+    ]);
     fixture.detectChanges();
 
-    const btn = fixture.nativeElement.querySelector('.square-off-all-btn') as HTMLButtonElement;
-    expect(btn).toBeTruthy();
-    expect(btn.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('.square-off-all-btn')).toBeNull();
+    const rowBtns = fixture.nativeElement.querySelectorAll('.exit-btn');
+    expect(rowBtns.length).toBe(1);
+    expect(rowBtns[0].textContent?.trim()).toBe('Square Off');
+
+    const slButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('.sl-btn') as NodeListOf<HTMLElement>
+    ).map((b) => b.textContent?.trim());
+    expect(slButtons).toEqual(['+ SL']);
+    expect(fixture.nativeElement.querySelector('.sl-pill')?.textContent?.trim()).toBe('No SL');
   });
 });

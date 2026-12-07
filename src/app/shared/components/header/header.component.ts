@@ -46,9 +46,9 @@ import { CurrencyInrPipe } from '../../pipes/currency-inr.pipe';
           <span class="material-symbols-rounded">dashboard</span>
           <span>Live Monitor</span>
         </a>
-        <a routerLink="/positions" class="nav-tab" routerLinkActive="active">
-          <span class="material-symbols-rounded">account_balance_wallet</span>
-          <span>Positions</span>
+        <a routerLink="/order-book" class="nav-tab" routerLinkActive="active">
+          <span class="material-symbols-rounded">receipt_long</span>
+          <span>Order Book</span>
         </a>
         <a routerLink="/trades" class="nav-tab" routerLinkActive="active">
           <span class="material-symbols-rounded">history</span>
