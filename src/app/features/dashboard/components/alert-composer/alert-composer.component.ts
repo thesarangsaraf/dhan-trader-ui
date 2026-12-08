@@ -238,7 +238,7 @@ import { environment } from '../../../../../environments/environment';
                         Preferred Lots: Data not available
                       </span>
                     </div>
-                    <div class="fixed-lots-group">
+                    <div class="fixed-lots-group" *ngIf="lotOptions().length > 0; else noLotOptionsConfigured">
                       <button
                         *ngFor="let lots of lotOptions()"
                         type="button"
@@ -247,7 +247,7 @@ import { environment } from '../../../../../environments/environment';
                         (click)="setLots(lots)"
                       >
                         <span class="lot-btn-title">
-                          {{ lots }} Lots
+                          {{ lots }} {{ lots === 1 ? 'Lot' : 'Lots' }}
                           <span class="pref-pill" *ngIf="preferredLots() > 0 && lots === preferredLots()">Preferred</span>
                         </span>
                         <span class="lot-btn-calc mono-val">
@@ -255,6 +255,11 @@ import { environment } from '../../../../../environments/environment';
                         </span>
                       </button>
                     </div>
+                    <ng-template #noLotOptionsConfigured>
+                      <div class="no-lot-options-hint text-muted">
+                        Lot options not configured. Please configure preferred lot sizes in Settings.
+                      </div>
+                    </ng-template>
 
                     <!-- Dynamic Configured Order Quantity Summary Banner -->
                     <div class="order-qty-summary-box mono-val">
@@ -708,10 +713,12 @@ import { environment } from '../../../../../environments/environment';
       }
       .fixed-lots-group {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
       }
       .lot-select-btn {
-        flex: 1;
+        flex: 1 1 auto;
+        min-width: 90px;
         background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         color: var(--text-secondary);
@@ -728,6 +735,13 @@ import { environment } from '../../../../../environments/environment';
         align-items: center;
         justify-content: center;
         gap: 2px;
+      }
+      .no-lot-options-hint {
+        font-size: 0.75rem;
+        padding: 8px 10px;
+        border: 1px dashed var(--border-subtle);
+        border-radius: 6px;
+        text-align: center;
       }
       .lot-select-btn:hover {
         border-color: var(--dhan-cyan);
@@ -953,7 +967,12 @@ import { environment } from '../../../../../environments/environment';
         }
 
         .fixed-lots-group {
-          gap: 4px;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .lot-select-btn {
+          flex: 1 1 calc(33% - 6px);
+          min-width: 76px;
         }
 
         .lot-btn-title {
@@ -1118,23 +1137,21 @@ export class AlertComposerComponent implements OnInit {
     return this.getPreferredLotsForInstrument(this.selectedInstrument);
   });
 
-  readonly lotOptions = computed(() => {
-    const pref = this.preferredLots();
-    const standard = [5, 10, 15];
-    const set = new Set<number>();
-    if (pref && pref > 0) {
-      set.add(pref);
-    }
-    standard.forEach((l) => set.add(l));
-    return Array.from(set).sort((a, b) => a - b);
+  readonly lotOptions = computed<number[]>(() => {
+    return this.getPreferredLotOptionsForInstrument(this.selectedInstrument);
   });
 
   constructor() {
     effect(() => {
-      // Whenever preferred lots changes and user hasn't manually overridden it, update orderLots
+      // Whenever preferred lots or options change and user hasn't manually overridden it, update orderLots
       const pref = this.preferredLots();
-      if (!this.userManuallyChangedLots && pref && pref > 0) {
-        this.orderLots = pref;
+      const opts = this.lotOptions();
+      if (!this.userManuallyChangedLots) {
+        if (pref && pref > 0) {
+          this.orderLots = pref;
+        } else if (opts.length > 0) {
+          this.orderLots = opts[0];
+        }
       }
     });
   }
@@ -1319,12 +1336,19 @@ export class AlertComposerComponent implements OnInit {
               0;
             const slPts = idx.stopLossPoints ?? matchedCfg?.stopLossPoints ?? 0;
             const display = idx.displayName || matchedCfg?.displayName || idx.symbol;
+            const prefLotOpts = this.normalizePreferredLotOptions(
+              Array.isArray(idx.preferredLotOptions) && idx.preferredLotOptions.length > 0
+                ? idx.preferredLotOptions
+                : matchedCfg?.preferredLotOptions,
+              defLotSize,
+            );
             return {
               ...idx,
               symbol: display,
               displayName: display,
               name: display,
               preferredLots: defLotSize,
+              preferredLotOptions: prefLotOpts,
               defaultLotSize: defLotSize,
               defaultLots: defLotSize,
               defaultQuantityInOneLot: defQtyInLot,
@@ -1339,6 +1363,7 @@ export class AlertComposerComponent implements OnInit {
               const display = i.displayName || i.name || i.symbol;
               const prefLots = i.preferredLots || i.defaultLotSize || i.defaultLots || 0;
               const lotQty = i.lotSize || i.defaultQuantityInOneLot || 0;
+              const prefLotOpts = this.normalizePreferredLotOptions(i.preferredLotOptions, prefLots);
               return {
                 symbol: display,
                 displayName: display,
@@ -1349,6 +1374,7 @@ export class AlertComposerComponent implements OnInit {
                 instrumentType: 'INDEX',
                 lotSize: lotQty,
                 preferredLots: prefLots,
+                preferredLotOptions: prefLotOpts,
                 defaultLotSize: prefLots,
                 defaultQuantityInOneLot: lotQty,
                 defaultLots: prefLots,
@@ -1445,12 +1471,19 @@ export class AlertComposerComponent implements OnInit {
                 matchedCfg?.defaultQuantityInOneLot ||
                 0;
               const display = idx.displayName || matchedCfg?.displayName || idx.symbol;
+              const prefLotOpts = this.normalizePreferredLotOptions(
+                Array.isArray(idx.preferredLotOptions) && idx.preferredLotOptions.length > 0
+                  ? idx.preferredLotOptions
+                  : matchedCfg?.preferredLotOptions,
+                defLotSize,
+              );
               return {
                 ...idx,
                 symbol: display,
                 displayName: display,
                 name: display,
                 preferredLots: defLotSize,
+                preferredLotOptions: prefLotOpts,
                 defaultLotSize: defLotSize,
                 defaultLots: defLotSize,
                 defaultQuantityInOneLot: defQtyInLot,
@@ -1496,6 +1529,50 @@ export class AlertComposerComponent implements OnInit {
     if (sym.includes('SENSEX') && cfg.sensexLots) return cfg.sensexLots;
     if (sym.includes('NIFTY') && cfg.nifty50Lots) return cfg.nifty50Lots;
     return 0;
+  }
+
+  getPreferredLotOptionsForInstrument(inst: Instrument | null): number[] {
+    const sym = (inst?.displayName || inst?.symbol || this.selectedInstrumentSymbol || '').toUpperCase();
+    const pref = this.getPreferredLotsForInstrument(inst);
+    if (!sym && !inst) {
+      return pref > 0 ? [pref] : [];
+    }
+    const cfg = this.instrumentService.lotSizes();
+    const cfgList = cfg?.instruments || cfg?.indices || [];
+    const matched = cfgList.find(
+      (i) =>
+        (inst?.securityId && String(i.securityId) === String(inst.securityId)) ||
+        (sym && (i.displayName || i.symbol || '').toUpperCase() === sym) ||
+        (sym && i.symbolName && i.symbolName.toUpperCase() === sym),
+    );
+    const rawOptions =
+      Array.isArray(inst?.preferredLotOptions) && inst.preferredLotOptions.length > 0
+        ? inst.preferredLotOptions
+        : matched?.preferredLotOptions;
+    return this.normalizePreferredLotOptions(rawOptions, pref);
+  }
+
+  private normalizePreferredLotOptions(rawOptions: unknown, preferredLots: number): number[] {
+    const cleanPref =
+      Number.isFinite(preferredLots) && Number.isInteger(preferredLots) && preferredLots >= 1
+        ? preferredLots
+        : 0;
+    if (Array.isArray(rawOptions) && rawOptions.length > 0) {
+      const set = new Set<number>();
+      for (const val of rawOptions) {
+        const n = Number(val);
+        if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 1000) {
+          set.add(n);
+        }
+      }
+      if (cleanPref > 0) {
+        set.add(cleanPref);
+      }
+      if (set.size > 0) {
+        return Array.from(set).sort((a, b) => a - b);
+      }
+    }
+    return cleanPref > 0 ? [cleanPref] : [];
   }
 
   getLotSizeForInstrument(inst: Instrument | null): number {
@@ -1569,8 +1646,13 @@ export class AlertComposerComponent implements OnInit {
 
     // Resolve configured preferred lots from Firestore database
     const pref = this.getPreferredLotsForInstrument(found);
+    const opts = this.getPreferredLotOptionsForInstrument(found);
     if (pref > 0) {
       this.orderLots = pref;
+    } else if (opts.length > 0) {
+      this.orderLots = opts[0];
+    } else {
+      this.orderLots = 0;
     }
 
     // Set defined Stop Loss points based on instrument

@@ -81,6 +81,8 @@ describe('AlertComposerComponent', () => {
           exchangeSegment: 'IDX_I',
           instrumentType: 'INDEX',
           lotSize: 65,
+          preferredLots: 5,
+          preferredLotOptions: [5, 10, 15],
           defaultLots: 5,
           defaultQuantity: 325,
           stopLossPoints: 12,
@@ -93,8 +95,10 @@ describe('AlertComposerComponent', () => {
           exchangeSegment: 'IDX_I',
           instrumentType: 'INDEX',
           lotSize: 30,
-          defaultLots: 5,
-          defaultQuantity: 150,
+          preferredLots: 2,
+          preferredLotOptions: [2],
+          defaultLots: 2,
+          defaultQuantity: 60,
           stopLossPoints: 20,
           ltp: 52000.0,
         },
@@ -495,6 +499,7 @@ describe('AlertComposerComponent', () => {
           securityId: '13',
           exchangeSegment: 'IDX_I',
           defaultLotSize: 15,
+          preferredLotOptions: [5, 10, 15],
           defaultQuantityInOneLot: 65,
           lotSize: 65,
           defaultLots: 15,
@@ -514,6 +519,7 @@ describe('AlertComposerComponent', () => {
         exchangeSegment: 'IDX_I',
         instrumentType: 'INDEX',
         lotSize: 65,
+        preferredLotOptions: [5, 10, 15],
         defaultLotSize: 15,
         defaultQuantityInOneLot: 65,
         defaultLots: 15,
@@ -548,6 +554,60 @@ describe('AlertComposerComponent', () => {
     expect(component.orderLots).toBe(10);
     expect(component.preferredLots()).toBe(15); // Stays configured as 15 Lots
     expect(component.totalOrderQuantity()).toBe(650);
+  });
+
+  it('should display only 1 or 2 configured lot options when instrument has 1 or 2 preferredLotOptions (no hardcoded 5, 10, 15)', () => {
+    component.instruments.set([
+      {
+        symbol: 'BANK NIFTY',
+        name: 'Bank Nifty Index',
+        securityId: '25',
+        exchangeSegment: 'IDX_I',
+        instrumentType: 'INDEX',
+        lotSize: 30,
+        preferredLots: 2,
+        preferredLotOptions: [2],
+        defaultLotSize: 2,
+        defaultQuantityInOneLot: 30,
+        defaultLots: 2,
+        defaultQuantity: 60,
+        ltp: 52000.0,
+      },
+      {
+        symbol: 'SENSEX',
+        name: 'BSE Sensex Index',
+        securityId: '51',
+        exchangeSegment: 'IDX_I',
+        instrumentType: 'INDEX',
+        lotSize: 20,
+        preferredLots: 4,
+        preferredLotOptions: [2, 4],
+        defaultLotSize: 4,
+        defaultQuantityInOneLot: 20,
+        defaultLots: 4,
+        defaultQuantity: 80,
+        ltp: 80000.0,
+      },
+    ]);
+
+    // 1 configured option for BANK NIFTY -> only '2 Lots' button
+    component.onInstrumentChange('BANK NIFTY');
+    fixture.detectChanges();
+    let lotButtons = Array.from(fixture.nativeElement.querySelectorAll('.lot-select-btn')) as HTMLElement[];
+    expect(lotButtons.length).toBe(1);
+    expect(lotButtons[0].textContent).toContain('2 Lots');
+    expect(lotButtons[0].querySelector('.pref-pill')?.textContent?.trim()).toBe('Preferred');
+    expect(component.orderLots).toBe(2);
+
+    // 2 configured options for SENSEX -> '2 Lots' and '4 Lots'
+    component.onInstrumentChange('SENSEX');
+    fixture.detectChanges();
+    lotButtons = Array.from(fixture.nativeElement.querySelectorAll('.lot-select-btn')) as HTMLElement[];
+    expect(lotButtons.length).toBe(2);
+    expect(lotButtons[0].textContent).toContain('2 Lots');
+    expect(lotButtons[1].textContent).toContain('4 Lots');
+    expect(lotButtons[1].querySelector('.pref-pill')?.textContent?.trim()).toBe('Preferred');
+    expect(component.orderLots).toBe(4);
   });
 
   it('should restrict non-admin users from placing conditional alerts and show warning snackbar', () => {

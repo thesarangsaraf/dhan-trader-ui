@@ -57,10 +57,10 @@ describe('SettingsPageComponent', () => {
       midcapNiftyLots: 5,
       sensexLots: 5,
       indices: [
-        { symbol: 'NIFTY 50', displayName: 'Nifty 50', name: 'Nifty 50 Index', securityId: '13', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 65, lotSize: 65, preferredLots: 5, defaultLots: 5, defaultQuantity: 325 },
-        { symbol: 'BANK NIFTY', displayName: 'Nifty Bank', name: 'Bank Nifty Index', securityId: '25', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 30, lotSize: 30, preferredLots: 5, defaultLots: 5, defaultQuantity: 150 },
-        { symbol: 'MIDCAP NIFTY', displayName: 'Nifty Midcap Select', name: 'Nifty Midcap Select', securityId: '442', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 120, lotSize: 120, preferredLots: 5, defaultLots: 5, defaultQuantity: 600 },
-        { symbol: 'SENSEX', displayName: 'Sensex', name: 'BSE Sensex Index', securityId: '51', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 20, lotSize: 20, preferredLots: 5, defaultLots: 5, defaultQuantity: 100 },
+        { symbol: 'NIFTY 50', displayName: 'Nifty 50', name: 'Nifty 50 Index', securityId: '13', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 65, lotSize: 65, preferredLots: 5, preferredLotOptions: [5, 10, 15], defaultLots: 5, defaultQuantity: 325 },
+        { symbol: 'BANK NIFTY', displayName: 'Nifty Bank', name: 'Bank Nifty Index', securityId: '25', exchangeSegment: 'IDX_I', defaultLotSize: 2, defaultQuantityInOneLot: 30, lotSize: 30, preferredLots: 2, preferredLotOptions: [2], defaultLots: 2, defaultQuantity: 60 },
+        { symbol: 'MIDCAP NIFTY', displayName: 'Nifty Midcap Select', name: 'Nifty Midcap Select', securityId: '442', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 120, lotSize: 120, preferredLots: 5, preferredLotOptions: [5, 10], defaultLots: 5, defaultQuantity: 600 },
+        { symbol: 'SENSEX', displayName: 'Sensex', name: 'BSE Sensex Index', securityId: '51', exchangeSegment: 'IDX_I', defaultLotSize: 5, defaultQuantityInOneLot: 20, lotSize: 20, preferredLots: 5, preferredLotOptions: [5, 10, 15], defaultLots: 5, defaultQuantity: 100 },
       ],
       updatedAt: '2026-11-08T03:00:00.000Z',
     }),
@@ -191,9 +191,60 @@ describe('SettingsPageComponent', () => {
 
   it('should load initial lot sizes in LOTS from InstrumentService', () => {
     expect(component.lotNifty50).toBe(5);
-    expect(component.lotBankNifty).toBe(5);
+    expect(component.lotBankNifty).toBe(2);
     expect(component.lotMidcapNifty).toBe(5);
     expect(component.lotSensex).toBe(5);
+  });
+
+  it('should not render Save Configuration to Firestore button and should auto-save when adding, removing, or selecting lot options', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const lotsSection = el.querySelector('#lots-section');
+    expect(lotsSection?.textContent).not.toContain('Save Configuration to Firestore');
+
+    const cards = Array.from(el.querySelectorAll('#lots-section .lot-card'));
+    expect(cards.length).toBe(4);
+
+    // Nifty 50 has 3 options [5, 10, 15]
+    expect(cards[0].querySelectorAll('.quick-pill').length).toBe(3);
+    // Nifty Bank has 1 option [2] (NOT hardcoded 5, 10, 15)
+    const bankPills = Array.from(cards[1].querySelectorAll('.quick-pill')).map((b) => b.textContent?.trim());
+    expect(bankPills).toEqual(['2 Lots (60)']);
+    // Nifty Midcap Select has 2 options [5, 10]
+    expect(cards[2].querySelectorAll('.quick-pill').length).toBe(2);
+
+    mockInstrumentService.updateLotSizes.mockClear();
+
+    // Add 5 Lots option to Nifty Bank -> auto-saves immediately to Firestore
+    const bankItem = component.indicesList[1];
+    component.setAddLotDraft(bankItem, '5');
+    component.addLotOptionFromDraft(bankItem);
+    fixture.detectChanges();
+
+    expect(mockInstrumentService.updateLotSizes).toHaveBeenCalledTimes(1);
+    let savedDto = mockInstrumentService.updateLotSizes.mock.calls.at(-1)?.[0];
+    let savedBank = savedDto?.instruments?.find((i: any) => i.securityId === '25');
+    expect(savedBank?.preferredLotOptions).toEqual([2, 5]);
+
+    const bankPillsAfterAdd = Array.from(cards[1].querySelectorAll('.quick-pill')).map((b) => b.textContent?.trim());
+    expect(bankPillsAfterAdd).toEqual(['2 Lots (60)', '5 Lots (150)']);
+
+    // Remove 2 Lots (active preferredLots) -> switches active preferredLots to 5 and auto-saves immediately
+    component.removeLotOption(bankItem, 2);
+    fixture.detectChanges();
+    expect(bankItem.preferredLots).toBe(5);
+    expect(component.getInstrumentLotOptions(bankItem)).toEqual([5]);
+    expect(mockInstrumentService.updateLotSizes).toHaveBeenCalledTimes(2);
+    savedDto = mockInstrumentService.updateLotSizes.mock.calls.at(-1)?.[0];
+    savedBank = savedDto?.instruments?.find((i: any) => i.securityId === '25');
+    expect(savedBank?.preferredLotOptions).toEqual([5]);
+    expect(savedBank?.preferredLots).toBe(5);
+
+    // Selecting a pill on Nifty 50 -> auto-saves immediately
+    const niftyItem = component.indicesList[0];
+    component.selectLotOption(niftyItem, 10);
+    fixture.detectChanges();
+    expect(niftyItem.preferredLots).toBe(10);
+    expect(mockInstrumentService.updateLotSizes).toHaveBeenCalledTimes(3);
   });
 
   it('should not display account holder, client id text box, verify live, or refresh status button', () => {
@@ -257,9 +308,10 @@ describe('SettingsPageComponent', () => {
     expect(lotsSection?.querySelectorAll('.dropdown-toggle').length).toBe(0);
     expect(lotsSection?.textContent).not.toContain('Dropdown');
 
-    // Only 1 numeric input (Preferred Lot Size) per instrument card
+    // Only 1 Preferred Lot Size input + 1 Add Lot Option input per instrument card
     expect(lotsSection?.querySelectorAll('.lot-card').length).toBe(4);
-    expect(lotsSection?.querySelectorAll('.lot-card input[type="number"]').length).toBe(4);
+    expect(lotsSection?.querySelectorAll('.lot-card input.styled-number-input').length).toBe(4);
+    expect(lotsSection?.querySelectorAll('.lot-card input.add-lot-input').length).toBe(4);
 
     // Must NOT display verbose metadata badge text (ID / Freeze / Step) or "Shares" label
     expect(lotsSection?.querySelector('.index-badge')).toBeNull();
@@ -457,8 +509,7 @@ describe('SettingsPageComponent', () => {
     const lotsSection = el.querySelector('#lots-section');
     expect(lotsSection?.textContent).toContain('Traded instruments data is not available in database');
     expect(lotsSection?.querySelectorAll('.lot-card').length).toBe(0);
-    const saveBtn = lotsSection?.querySelector('.action-btn-primary') as HTMLButtonElement;
-    expect(saveBtn?.disabled).toBe(true);
+    expect(lotsSection?.querySelector('.action-btn-primary')).toBeNull();
   });
 
   it('should render common Historical 5-Minute Data section with NIFTY 50 & BANK NIFTY durations (no DB counts) and trigger syncs', () => {

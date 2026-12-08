@@ -19,7 +19,8 @@ export interface Instrument {
   expiryFlag?: string;
   strikeStep?: number;
   preferredLots?: number;
-  defaultLotSize?: number;           // Preferred lot size (e.g. 5, 10, 15 lots)
+  preferredLotOptions?: number[];
+  defaultLotSize?: number;           // Preferred lot size (e.g. 2, 5, 10, 15 lots)
   defaultQuantityInOneLot?: number;  // Quantity in 1 lot (e.g. 65, 30)
   defaultLots?: number;              // Compatibility alias for defaultLotSize
   defaultQuantity?: number;          // Compatibility alias for defaultLots * defaultQuantityInOneLot
@@ -212,6 +213,7 @@ export interface IndexConfigItem {
   optTickSize?: number;
   // User trading preferences
   preferredLots?: number;
+  preferredLotOptions?: number[];
   stopLossPoints?: number;
   order?: number;
 

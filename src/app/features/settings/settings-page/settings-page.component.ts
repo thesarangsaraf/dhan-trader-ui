@@ -480,11 +480,15 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
                 <div>
                   <h2 class="section-heading">Traded Instruments Master Data (Firestore: <code>master_data/traded_instruments</code>)</h2>
                   <p class="section-subheading">
-                    Configure your preferred order lots for each traded instrument.
+                    Configure your preferred order lots for each traded instrument — changes save automatically to Firestore.
                   </p>
                 </div>
               </div>
-              <div class="section-actions" style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <div class="section-actions" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                <span class="auto-save-indicator" *ngIf="instrumentService.isSavingLotSizes()">
+                  <span class="material-symbols-rounded spinning">sync</span>
+                  Saving to Firestore...
+                </span>
                 <button
                   mat-stroked-button
                   color="primary"
@@ -497,17 +501,6 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
                     {{ instrumentService.isSyncingTradedInstrumentsJson() ? 'sync' : 'data_object' }}
                   </span>
                   <span>{{ instrumentService.isSyncingTradedInstrumentsJson() ? 'Syncing JSON...' : 'Sync from Master JSON' }}</span>
-                </button>
-                <button
-                  mat-flat-button
-                  color="primary"
-                  class="action-btn-primary"
-                  (click)="saveLotSizes()"
-                  [disabled]="indicesList.length === 0 || instrumentService.isSavingLotSizes() || instrumentService.isSyncingTradedInstrumentsJson()"
-                  matTooltip="Save changes to Google Cloud Firestore (master_data/traded_instruments)"
-                >
-                  <span class="material-symbols-rounded" [class.spinning]="instrumentService.isSavingLotSizes()">save</span>
-                  {{ instrumentService.isSavingLotSizes() ? 'Saving...' : 'Save Configuration to Firestore' }}
                 </button>
               </div>
             </div>
@@ -549,6 +542,8 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
                       class="styled-number-input"
                       [ngModel]="item.preferredLots"
                       (ngModelChange)="onItemLotsChanged(item, $event)"
+                      (blur)="onItemLotsCommit(item)"
+                      (keyup.enter)="onItemLotsCommit(item)"
                       [name]="'lots_' + item.securityId"
                       placeholder="Lots"
                     />
@@ -566,11 +561,59 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
                   </ng-template>
                   <span class="qty-calc mono-val">({{ (item.preferredLots || 0) > 0 ? item.preferredLots + ' lots' : '--' }} &times; {{ (item.lotSize || 0) > 0 ? item.lotSize + ' qty/lot' : '--' }})</span>
                 </div>
-                <!-- Quick Lot Buttons -->
-                <div class="quick-lot-pills">
-                  <button type="button" class="quick-pill" [ngClass]="{ 'active': item.preferredLots === 5 }" (click)="onItemLotsChanged(item, 5)">5 Lots ({{ (item.lotSize || 0) > 0 ? 5 * (item.lotSize || 0) : '--' }})</button>
-                  <button type="button" class="quick-pill" [ngClass]="{ 'active': item.preferredLots === 10 }" (click)="onItemLotsChanged(item, 10)">10 Lots ({{ (item.lotSize || 0) > 0 ? 10 * (item.lotSize || 0) : '--' }})</button>
-                  <button type="button" class="quick-pill" [ngClass]="{ 'active': item.preferredLots === 15 }" (click)="onItemLotsChanged(item, 15)">15 Lots ({{ (item.lotSize || 0) > 0 ? 15 * (item.lotSize || 0) : '--' }})</button>
+                <!-- Dynamic Configurable Lot Size Options -->
+                <div class="lot-options-config">
+                  <div class="lot-options-header">
+                    <span class="lot-label">Lot Size Options ({{ getInstrumentLotOptions(item).length }}):</span>
+                  </div>
+                  <div class="quick-lot-pills">
+                    <div
+                      class="quick-pill-wrap"
+                      *ngFor="let opt of getInstrumentLotOptions(item)"
+                      [ngClass]="{ 'active': item.preferredLots === opt }"
+                    >
+                      <button
+                        type="button"
+                        class="quick-pill"
+                        [ngClass]="{ 'active': item.preferredLots === opt }"
+                        (click)="selectLotOption(item, opt)"
+                      >
+                        {{ opt }} {{ opt === 1 ? 'Lot' : 'Lots' }} ({{ (item.lotSize || 0) > 0 ? opt * (item.lotSize || 0) : '--' }})
+                      </button>
+                      <button
+                        type="button"
+                        class="remove-lot-pill-btn"
+                        [disabled]="getInstrumentLotOptions(item).length <= 1"
+                        (click)="removeLotOption(item, opt)"
+                        [attr.aria-label]="'Remove ' + opt + ' lots option'"
+                        [matTooltip]="getInstrumentLotOptions(item).length <= 1 ? 'At least 1 lot option is required' : 'Remove ' + opt + ' lots option'"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                  <div class="add-lot-option-row">
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      inputmode="numeric"
+                      class="add-lot-input"
+                      [ngModel]="getAddLotDraft(item)"
+                      (ngModelChange)="setAddLotDraft(item, $event)"
+                      (keyup.enter)="addLotOptionFromDraft(item)"
+                      [name]="'add_lot_' + item.securityId"
+                      placeholder="Add lot option"
+                    />
+                    <button
+                      type="button"
+                      class="add-lot-btn"
+                      (click)="addLotOptionFromDraft(item)"
+                      [disabled]="!canAddLotDraft(item)"
+                    >
+                      + Add
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1200,30 +1243,134 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
         font-size: 0.7rem;
         color: var(--text-secondary);
       }
+      .auto-save-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--dhan-cyan);
+        background: rgba(0, 210, 196, 0.1);
+        border: 1px solid rgba(0, 210, 196, 0.25);
+        border-radius: 999px;
+        padding: 5px 12px;
+        .material-symbols-rounded { font-size: 16px; }
+      }
+      .lot-options-config {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .lot-options-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
       .quick-lot-pills {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
       }
-      .quick-pill {
-        flex: 1;
+      .quick-pill-wrap {
+        flex: 1 1 auto;
+        min-width: 96px;
+        display: inline-flex;
+        align-items: stretch;
         background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         border-radius: 6px;
-        color: var(--text-secondary);
-        font-size: 0.72rem;
-        font-weight: 600;
-        padding: 5px 4px;
-        cursor: pointer;
+        overflow: hidden;
         transition: all 0.15s ease;
-        text-align: center;
         &:hover {
           border-color: var(--dhan-cyan);
-          color: var(--dhan-cyan);
         }
         &.active {
           background: rgba(0, 210, 196, 0.15);
           border-color: var(--dhan-cyan);
+        }
+      }
+      .quick-pill {
+        flex: 1;
+        background: transparent;
+        border: none;
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 6px 8px;
+        cursor: pointer;
+        transition: color 0.15s ease;
+        text-align: center;
+        white-space: nowrap;
+        &:hover {
           color: var(--dhan-cyan);
+        }
+        &.active {
+          color: var(--dhan-cyan);
+        }
+      }
+      .remove-lot-pill-btn {
+        background: transparent;
+        border: none;
+        border-left: 1px solid var(--border-subtle);
+        color: var(--text-muted);
+        font-size: 0.9rem;
+        font-weight: 700;
+        line-height: 1;
+        padding: 0 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        &:hover:not(:disabled) {
+          color: #f43f5e;
+          background: rgba(244, 63, 94, 0.12);
+        }
+        &:disabled {
+          opacity: 0.35;
+          cursor: not-allowed;
+        }
+      }
+      .add-lot-option-row {
+        display: flex;
+        gap: 6px;
+        align-items: stretch;
+      }
+      .add-lot-input {
+        flex: 1;
+        min-width: 0;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 6px;
+        color: var(--text-primary);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 6px 10px;
+        outline: none;
+        transition: border-color 0.15s ease;
+        &:focus {
+          border-color: var(--dhan-cyan);
+        }
+      }
+      .add-lot-btn {
+        background: rgba(0, 210, 196, 0.12);
+        border: 1px solid rgba(0, 210, 196, 0.35);
+        border-radius: 6px;
+        color: var(--dhan-cyan);
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 6px 12px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+        &:hover:not(:disabled) {
+          background: rgba(0, 210, 196, 0.22);
+          border-color: var(--dhan-cyan);
+        }
+        &:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
         }
       }
       .lot-footer-note {
@@ -1887,8 +2034,11 @@ import { IstDatePipe } from '../../../shared/pipes/ist-date.pipe';
       }
       @media (max-width: 480px) {
         .master-stats-grid { grid-template-columns: 1fr; }
-        .quick-lot-pills { flex-direction: column; }
-        .quick-pill { min-height: 40px; display: flex; align-items: center; justify-content: center; }
+        .quick-lot-pills { flex-wrap: wrap; }
+        .quick-pill-wrap { min-width: calc(50% - 3px); }
+        .quick-pill { min-height: 38px; display: flex; align-items: center; justify-content: center; }
+        .remove-lot-pill-btn { min-width: 34px; min-height: 38px; }
+        .add-lot-input, .add-lot-btn { min-height: 38px; }
       }
     `,
   ],
@@ -1942,6 +2092,7 @@ export class SettingsPageComponent implements OnInit {
   lotMidcapNifty = 0;
   lotSensex = 0;
   indicesList: IndexConfigItem[] = [];
+  addLotDrafts: Record<string, string> = {};
 
   constructor() {
     // Synchronize inputs when traded instruments signal changes
@@ -1972,11 +2123,15 @@ export class SettingsPageComponent implements OnInit {
         this.lotMidcapNifty = mItem?.preferredLots ?? mItem?.defaultLotSize ?? mItem?.defaultLots ?? cfg.midcapNiftyLots ?? 0;
         this.lotSensex = sItem?.preferredLots ?? sItem?.defaultLotSize ?? sItem?.defaultLots ?? cfg.sensexLots ?? 0;
 
-        this.indicesList = list.map((i) => ({
-          ...i,
-          lotSize: i.lotSize ?? i.defaultQuantityInOneLot ?? 0,
-          preferredLots: i.preferredLots ?? i.defaultLotSize ?? i.defaultLots ?? 0,
-        }));
+        this.indicesList = list.map((i) => {
+          const pref = i.preferredLots ?? i.defaultLotSize ?? i.defaultLots ?? 0;
+          return {
+            ...i,
+            lotSize: i.lotSize ?? i.defaultQuantityInOneLot ?? 0,
+            preferredLots: pref,
+            preferredLotOptions: this.normalizeLotOptions(i.preferredLotOptions, pref),
+          };
+        });
       } else {
         this.indicesList = [];
       }
@@ -1995,6 +2150,98 @@ export class SettingsPageComponent implements OnInit {
     const qtyInOneLot = item.lotSize ?? item.defaultQuantityInOneLot ?? 0;
     item.defaultQuantity = clean * qtyInOneLot;
     this.syncScalarFieldsFromList();
+  }
+
+  onItemLotsCommit(item: IndexConfigItem): void {
+    const clean = Math.floor(Number(item.preferredLots) || 0);
+    if (clean <= 0) return;
+    item.preferredLotOptions = this.normalizeLotOptions(
+      [...(item.preferredLotOptions || []), clean],
+      clean,
+    );
+    this.saveLotSizes();
+  }
+
+  selectLotOption(item: IndexConfigItem, lots: number): void {
+    this.onItemLotsChanged(item, lots);
+    this.saveLotSizes();
+  }
+
+  getInstrumentLotOptions(item: IndexConfigItem): number[] {
+    return this.normalizeLotOptions(item.preferredLotOptions, item.preferredLots ?? 0);
+  }
+
+  private getItemDraftKey(item: IndexConfigItem): string {
+    return String(item.securityId || item.symbolName || item.symbol || '');
+  }
+
+  getAddLotDraft(item: IndexConfigItem): string {
+    return this.addLotDrafts[this.getItemDraftKey(item)] ?? '';
+  }
+
+  setAddLotDraft(item: IndexConfigItem, value: string | number): void {
+    this.addLotDrafts[this.getItemDraftKey(item)] = value === null || value === undefined ? '' : String(value);
+  }
+
+  canAddLotDraft(item: IndexConfigItem): boolean {
+    const num = Number(this.getAddLotDraft(item));
+    return Number.isFinite(num) && Number.isInteger(num) && num >= 1 && num <= 1000;
+  }
+
+  addLotOptionFromDraft(item: IndexConfigItem): void {
+    const raw = this.getAddLotDraft(item);
+    const num = Number(raw);
+    if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 1000) {
+      return;
+    }
+    this.addLotOption(item, num);
+    this.setAddLotDraft(item, '');
+  }
+
+  addLotOption(item: IndexConfigItem, lots: number): void {
+    const clean = Math.floor(Number(lots) || 0);
+    if (clean < 1 || clean > 1000) return;
+    const current = this.getInstrumentLotOptions(item);
+    const next = Array.from(new Set([...current, clean])).sort((a, b) => a - b);
+    item.preferredLotOptions = next;
+    if (!item.preferredLots || item.preferredLots <= 0) {
+      this.onItemLotsChanged(item, clean);
+    }
+    this.saveLotSizes();
+  }
+
+  removeLotOption(item: IndexConfigItem, lotsToRemove: number): void {
+    const current = this.getInstrumentLotOptions(item);
+    if (current.length <= 1) return;
+    const next = current.filter((l) => l !== lotsToRemove);
+    item.preferredLotOptions = next;
+    if (item.preferredLots === lotsToRemove && next.length > 0) {
+      this.onItemLotsChanged(item, next[0]);
+    }
+    this.saveLotSizes();
+  }
+
+  private normalizeLotOptions(rawOptions: unknown, preferredLots: number): number[] {
+    const cleanPref =
+      Number.isFinite(preferredLots) && Number.isInteger(preferredLots) && preferredLots >= 1
+        ? preferredLots
+        : 0;
+    if (Array.isArray(rawOptions) && rawOptions.length > 0) {
+      const set = new Set<number>();
+      for (const val of rawOptions) {
+        const n = Number(val);
+        if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 1000) {
+          set.add(n);
+        }
+      }
+      if (cleanPref > 0) {
+        set.add(cleanPref);
+      }
+      if (set.size > 0) {
+        return Array.from(set).sort((a, b) => a - b);
+      }
+    }
+    return cleanPref > 0 ? [cleanPref] : [];
   }
 
   private syncScalarFieldsFromList(): void {
@@ -2201,6 +2448,7 @@ export class SettingsPageComponent implements OnInit {
         return {
           ...idx,
           preferredLots: lots,
+          preferredLotOptions: this.normalizeLotOptions(idx.preferredLotOptions, lots),
           defaultLotSize: lots,
           defaultQuantityInOneLot: fixedQtyInOneLot,
           lotSize: fixedQtyInOneLot,
