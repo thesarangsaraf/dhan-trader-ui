@@ -164,46 +164,28 @@ describe('OrderService', () => {
     expect(result.order.triggerPrice).toBe(120);
   });
 
-  it('should call POST /api/positions/exit on exitPosition with cancelOpenStopLoss=true', () => {
+  it('should call DELETE /api/positions on squareOffAllPositions and refresh orders, positions, and funds', () => {
     let result: any;
-    service
-      .exitPosition({
-        positionId: 'POS-1',
-        symbol: 'NIFTY 24500 CE',
-        securityId: '45021',
-        exchangeSegment: 'NSE_FNO',
-        productType: 'INTRADAY',
-        netQty: 50,
-        buyQty: 50,
-        sellQty: 0,
-        buyAvg: 130,
-        sellAvg: 0,
-        ltp: 135,
-        realizedPnL: 0,
-        unrealizedPnL: 250,
-      })
-      ?.subscribe((res) => (result = res));
+    expect(service.isSquaringOffAll()).toBe(false);
 
-    const req = httpTesting.expectOne('/api/positions/exit');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body.securityId).toBe('45021');
-    expect(req.request.body.cancelOpenStopLoss).toBe(true);
+    service.squareOffAllPositions().subscribe((res) => (result = res));
+    expect(service.isSquaringOffAll()).toBe(true);
+
+    const req = httpTesting.expectOne('/api/positions');
+    expect(req.request.method).toBe('DELETE');
     req.flush({
       success: true,
-      order: {
-        orderId: 'EXIT-202',
-        symbol: 'NIFTY 24500 CE',
-        transactionType: 'SELL',
-        quantity: 50,
-      },
-      cancelledStopLossOrderIds: ['SL-101'],
+      source: 'dhan_api',
+      status: 'SUCCESS',
+      message: 'All open positions exited and active day orders cancelled on Dhan.',
     });
 
     httpTesting.expectOne('/api/orders').flush([]);
     httpTesting.expectOne('/api/positions').flush({ positions: [], funds: null, summary: null });
     httpTesting.expectOne('/api/funds').flush(null);
 
+    expect(service.isSquaringOffAll()).toBe(false);
     expect(result.success).toBe(true);
-    expect(result.cancelledStopLossOrderIds).toEqual(['SL-101']);
+    expect(result.status).toBe('SUCCESS');
   });
 });

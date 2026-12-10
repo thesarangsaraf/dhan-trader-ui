@@ -32,7 +32,8 @@ describe('DashboardComponent', () => {
     ordersError: signal(null),
     positionsError: signal(null),
     refreshOrders: vi.fn(),
-    exitPosition: vi.fn(),
+    isSquaringOffAll: signal(false),
+    squareOffAllPositions: vi.fn(),
     isFnoPosition: (p: any) =>
       ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
         String(p?.exchangeSegment || '').toUpperCase()
@@ -48,7 +49,6 @@ describe('DashboardComponent', () => {
     isRenewing: signal(false),
     renewToken: vi.fn(),
     refreshOrders: vi.fn(),
-    exitPosition: vi.fn(),
     isFnoPosition: (p: any) =>
       ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
         String(p?.exchangeSegment || '').toUpperCase()
@@ -65,7 +65,6 @@ describe('DashboardComponent', () => {
     loadAlerts: vi.fn(),
     refreshAlerts: vi.fn(),
     refreshOrders: vi.fn(),
-    exitPosition: vi.fn(),
     isFnoPosition: (p: any) =>
       ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
         String(p?.exchangeSegment || '').toUpperCase()

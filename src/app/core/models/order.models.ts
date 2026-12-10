@@ -97,20 +97,6 @@ export interface ModifyOrderDto {
   validity?: 'DAY' | 'IOC';
 }
 
-export interface ExitPositionDto {
-  securityId: string;
-  exchangeSegment?: string;
-  productType?: string;
-  cancelOpenStopLoss?: boolean;
-}
-
-export interface ExitPositionResponse {
-  success: boolean;
-  source?: string;
-  order: DhanOrder;
-  cancelledStopLossOrderIds: string[];
-}
-
 export interface AccountFunds {
   availableBalance: number;
   utilizedMargin: number;

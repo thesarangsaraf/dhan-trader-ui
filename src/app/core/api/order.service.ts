@@ -1,19 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, Observable, of, tap } from 'rxjs';
+import { catchError, finalize, Observable, of, tap } from 'rxjs';
 import {
   AccountFunds,
   ActivePositionStopLoss,
   DhanOrder,
   DhanPosition,
-  ExitPositionDto,
-  ExitPositionResponse,
   ModifyOrderDto,
   PlaceOrderDto,
   PlacePositionStopLossDto,
   PositionsResponse,
   PositionsSummary,
+  SquareOffAllResponse,
 } from '../models/order.models';
 import { environment } from '../../../environments/environment';
 
@@ -32,6 +31,7 @@ export class OrderService {
   readonly isLoadingOrders = signal<boolean>(false);
   readonly isLoadingPositions = signal<boolean>(false);
   readonly isRefreshingFunds = signal<boolean>(false);
+  readonly isSquaringOffAll = signal<boolean>(false);
 
   readonly ordersError = signal<string | null>(null);
   readonly positionsError = signal<string | null>(null);
@@ -232,30 +232,18 @@ export class OrderService {
       );
   }
 
-  exitPosition(position: DhanPosition): Observable<ExitPositionResponse | null> {
-    if (position.netQty === 0) return of(null);
-
-    const payload: ExitPositionDto = {
-      securityId: position.securityId,
-      exchangeSegment: position.exchangeSegment,
-      productType: position.productType,
-      cancelOpenStopLoss: true,
-    };
-
-    return this.http.post<ExitPositionResponse>('/api/positions/exit', payload).pipe(
+  squareOffAllPositions(): Observable<SquareOffAllResponse> {
+    this.isSquaringOffAll.set(true);
+    return this.http.delete<SquareOffAllResponse>('/api/positions').pipe(
       tap((res) => {
         this.refreshAll();
-        const cancelledCount = res.cancelledStopLossOrderIds?.length || 0;
-        const slNote =
-          cancelledCount > 0
-            ? ` (Cancelled ${cancelledCount} open SL order${cancelledCount === 1 ? '' : 's'})`
-            : '';
         this.snackBar.open(
-          `Position Exited: ${res.order.transactionType} ${res.order.quantity}x ${res.order.customSymbol || res.order.symbol}${slNote}`,
+          res?.message || 'All open positions exited and pending day orders cancelled.',
           'OK',
-          { duration: 4500 }
+          { duration: 5000 }
         );
-      })
+      }),
+      finalize(() => this.isSquaringOffAll.set(false))
     );
   }
 }

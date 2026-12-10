@@ -29,7 +29,8 @@ describe('PositionsSummaryComponent', () => {
     summary: mockSummary,
     funds: mockFunds,
     refreshPositions: vi.fn(),
-    exitPosition: vi.fn(),
+    isSquaringOffAll: signal(false),
+    squareOffAllPositions: vi.fn(),
     isFnoPosition: (p: any) =>
       ['NSE_FNO', 'BSE_FNO', 'NSE_FO', 'BSE_FO', 'NFO', 'BFO'].includes(
         String(p?.exchangeSegment || '').toUpperCase()
@@ -182,34 +183,18 @@ describe('PositionsSummaryComponent', () => {
     expect(component.getExitPrice(shortPos)).toBeNull();
   });
 
-  it('should restrict non-admin users from squaring off positions', () => {
+  it('should restrict non-admin users from exiting all positions', () => {
     component.userAuthService.currentUser.set({
       username: 'trader_bob',
       role: 'trader',
     });
     mockDialog.open.mockClear();
 
-    const openPos: DhanPosition = {
-      positionId: '1',
-      symbol: 'NIFTY 24500 CE',
-      securityId: '45021',
-      exchangeSegment: 'NSE_FNO',
-      productType: 'INTRADAY',
-      netQty: 50,
-      buyQty: 50,
-      sellQty: 0,
-      buyAvg: 100,
-      sellAvg: 0,
-      ltp: 110,
-      realizedPnL: 0,
-      unrealizedPnL: 500,
-    };
-
-    component.confirmSquareOff(openPos);
+    component.confirmSquareOffAll();
     expect(mockDialog.open).not.toHaveBeenCalled();
   });
 
-  it('should allow admin users to square off positions via confirmation dialog', () => {
+  it('should allow admin users to exit all positions via confirmation dialog', () => {
     component.userAuthService.currentUser.set({
       username: 'sarang',
       role: 'admin',
@@ -219,27 +204,15 @@ describe('PositionsSummaryComponent', () => {
       afterClosed: () => ({ subscribe: vi.fn() }),
     });
 
-    const openPos: DhanPosition = {
-      positionId: '1',
-      symbol: 'NIFTY 24500 CE',
-      securityId: '45021',
-      exchangeSegment: 'NSE_FNO',
-      productType: 'INTRADAY',
-      netQty: 50,
-      buyQty: 50,
-      sellQty: 0,
-      buyAvg: 100,
-      sellAvg: 0,
-      ltp: 110,
-      realizedPnL: 0,
-      unrealizedPnL: 500,
-    };
-
-    component.confirmSquareOff(openPos);
+    component.confirmSquareOffAll();
     expect(mockDialog.open).toHaveBeenCalled();
   });
 
-  it('should not render Square Off All bar and should render per-position Square Off only for open positions', () => {
+  it('should render Exit All Positions bar and not render per-position Square Off buttons', () => {
+    component.userAuthService.currentUser.set({
+      username: 'sarang',
+      role: 'admin',
+    });
     mockPositions.set([
       {
         positionId: '1',
@@ -274,15 +247,21 @@ describe('PositionsSummaryComponent', () => {
     ]);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('.square-off-all-btn')).toBeNull();
-    const rowBtns = fixture.nativeElement.querySelectorAll('.exit-btn');
-    expect(rowBtns.length).toBe(1);
-    expect(rowBtns[0].textContent?.trim()).toBe('Square Off');
+    const exitAllBtn = fixture.nativeElement.querySelector('.square-off-all-btn') as HTMLButtonElement;
+    expect(exitAllBtn).toBeTruthy();
+    expect(exitAllBtn.disabled).toBe(false);
+    expect(exitAllBtn.textContent).toContain('Exit All Positions');
+    expect(fixture.nativeElement.querySelectorAll('.exit-btn').length).toBe(0);
 
     const slButtons = Array.from(
       fixture.nativeElement.querySelectorAll('.sl-btn') as NodeListOf<HTMLElement>
     ).map((b) => b.textContent?.trim());
     expect(slButtons).toEqual(['+ SL']);
     expect(fixture.nativeElement.querySelector('.sl-pill')?.textContent?.trim()).toBe('No SL');
+
+    // When 0 open positions exist, Exit All Positions button is disabled
+    mockPositions.set([]);
+    fixture.detectChanges();
+    expect(exitAllBtn.disabled).toBe(true);
   });
 });
